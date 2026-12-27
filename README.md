@@ -1,0 +1,125 @@
+# Flare FC · Night League 3v3
+
+A self-contained 3v3 football mini game that runs in the browser. It uses Vite and Three.js. All art is generated in code: textures, stadium, crowd, ball, sky, HDR environment, and effects. There are no external images, fonts, or audio files.
+
+## Run
+
+Requirements: Node.js 18 or newer, and a browser with WebGL 2.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL that Vite prints (default port `3000`, or the URL in the dev output). The dev server listens on `0.0.0.0` so it also works from a phone on the same network.
+
+Production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Play on GitHub Pages
+
+The game is a fully static site. GitHub can build and host it for free. No Node server is needed after the build.
+
+1. Create a new empty repository on GitHub (do not add a README or .gitignore there).
+2. Push this project to the `main` branch of the new repository:
+
+   ```bash
+   git remote add origin https://github.com/<user>/<repo>.git
+   git add .
+   git commit -m "Flare FC 3v3"
+   git branch -M main
+   git push -u origin main
+   ```
+
+   If this folder is not a Git repository yet, run `git init -b main` first.
+3. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
+4. The push to `main` starts the **Deploy to GitHub Pages** workflow. When it finishes, the site is live at `https://<user>.github.io/<repo>/`. The deploy step prints this URL; you can also find it under **Settings > Pages**.
+
+The workflow builds with `npm ci` and `npm run build`, then deploys the `dist` folder. All asset paths are relative, so the site works under any repository name. The build includes a `.nojekyll` file for GitHub Pages.
+
+## How to play
+
+A 2:00 match of 3v3. You are the striker for **FLARE FC** (teal). Two AI teammates (a midfielder and a goalkeeper) and two AI outfield opponents with a goalkeeper play with you. Most goals after 2:00 wins. A draw is possible.
+
+Kicks are physical: the boot must reach the ball during the swing. Dribble close, face the ball, and kick. A ball rolling away needs a faster stride; the player steps through the ball automatically.
+
+### Keyboard (desktop)
+
+| Action | Keys |
+| --- | --- |
+| Move | `W A S D` or arrow keys |
+| Kick | `Space` (hold to charge power until contact) |
+| Slide tackle | `Shift` or `K` |
+| Jump / header | `E` or `J` |
+| Pause | `Esc` or `P` |
+| Start match from menu / end screen | `Enter` |
+
+The movement keys also set the kick and slide direction.
+
+### Touch (phone / tablet)
+
+- **Joystick**: drag on the left half of the screen to move and aim. The joystick appears where your thumb lands.
+- **KICK**: tap to kick, or hold to charge power until contact.
+- **SLIDE**: lunge into a tackle.
+- **JUMP**: jump for a header.
+
+Touch controls and multi-touch (thumb on joystick plus action buttons) use Pointer Events and show automatically on touch devices.
+
+### Rules and mechanics
+
+- **Ball physics**: gravity, quadratic air drag, bounce restitution with friction-driven spin, Magnus lift from spin, rolling resistance, and rolling spin that matches travel. The ball never stops instantly on the ground.
+- **Contacts**: kicks, headers, slide hits, and dribbles use swept contact tests. No phantom kicks: a kick only touches the ball if the foot sweep reaches it.
+- **Dribbling**: body touches push the ball ahead of a runner.
+- **Tackling**: slides hit the ball or an opponent. A fouled opponent stumbles and the ball can pop loose.
+- **Player collisions**: body collisions separate players (sliding players pass through to let the tackle check run).
+- **AI**: dribbles, passes, shoots at the open corner, clears danger, supports, marks, slides, and jumps for headers. The home midfielder tries to feed you when you are ahead.
+- **Goal sequence**: slow motion, a close orbit camera on the scorer, scorer and teammates celebrate, confetti and crowd sparkles, then kickoff.
+- **End screen**: win, lose, or draw with final score. Play again or return to the main menu.
+
+## Graphics quality
+
+Choose **Auto**, **Low**, **Medium**, or **High** in the menu or the pause modal. The setting is saved in `localStorage` as `flare-quality`. Auto picks Medium on touch devices and High on desktop.
+
+Lower settings reduce pixel ratio, shadow map size, GTAO, reflection resolution, MSAA, particle counts, and turn some post effects off.
+
+## What is in the rendering pipeline
+
+- **Procedural materials**: grass pitch albedo, normal, and wetness/roughness maps; ball panel maps; crowd maps; ad boards; fabric normals; flags. All are generated with noise in `src/core/textures.js` and used in PBR materials.
+- **Environment**: procedural float HDR equirectangular map converted with PMREM, plus a shader sky dome.
+- **Lighting**: sun directional light with PCF soft shadows, hemisphere and fill lights, floodlight masts with volumetric cones, lamp glow sprites, and ground light pools.
+- **Reflections**: planar reflection render target on the wet pitch, blended with Fresnel, puddle blur, ripples, and grass translucency.
+- **Subsurface look**: wrap/backlit translucency injected into skin, ball, and grass materials.
+- **Shadows and grounding**: PCF soft shadows plus GTAO and contact blobs under players and the ball.
+- **Particles**: instanced CPU billboards for grass kick-up, dust, sparks, confetti, crowd sparkles, and camera flash.
+- **Post-processing**: GTAO, accumulation motion blur tied to speed, bloom, and a final grade pass with ACES tone mapping, split-toning, contrast, saturation, vignette, and film grain. GTAO and the accumulation motion blur are off on Low; both are on for Medium and High.
+
+## Project layout
+
+```
+index.html            App shell, HUD, menus, overlays, touch controls
+src/style.css         UI and responsive layout
+src/main.js           Boot, loop, input, UI, quality handling
+src/game/constants.js Dimensions, quality presets, team data
+src/game/game.js      Match flow, contacts, cameras, celebrations
+src/game/ball.js      Ball physics and collisions
+src/game/player.js    Player rig, animation, and state machine
+src/game/ai.js        Goalkeeper and outfield AI
+src/core/textures.js  Procedural textures and noise
+src/core/environment.js  Sky, HDR environment, lights, floodlights
+src/core/reflection.js   Planar reflection for the pitch
+src/core/stadium.js      Pitch, goals, boards, stands, crowd
+src/core/particles.js    Instanced particle system
+src/core/materials.js    Subsurface scattering material patch
+src/core/postfx.js       Post-processing chain
+```
+
+## Known limits
+
+- There is no audio.
+- There is no full replay clip. Goals use slow motion, a camera cut, and celebrations instead.
+- Real-device phone performance was not measured. Use the quality setting if the frame rate is low.
+- The game needs WebGL 2. Browsers without WebGL 2 show a boot error instead of starting.

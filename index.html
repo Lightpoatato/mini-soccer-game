@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050912" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Flare FC — a floodlit 3v3 football mini game with touch controls." />
+  <title>Flare FC · Night League 3v3</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2307121f'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%2313d9c2'/%3E%3Cpath d='M32 14l14 26H18z' fill='%2307121f'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23ffb14d'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Flare FC 3D football game"></canvas>
+
+  <!-- ============================== HUD ============================== -->
+  <div id="hud" class="hud">
+    <div class="hud-top">
+      <div class="brand-chip">FLARE FC <span>NIGHT LEAGUE</span></div>
+      <div class="scoreboard">
+        <div class="sb-row">
+          <div class="team home"><i class="team-dot"></i>FLARE</div>
+          <div class="sb-score"><span id="score-home">0</span><em>:</em><span id="score-away">0</span></div>
+          <div class="team away">RIVALS<i class="team-dot"></i></div>
+        </div>
+        <div class="timer" id="timer">2:00</div>
+      </div>
+      <button id="btn-pause" class="icon-btn" aria-label="Pause game">
+        <span></span><span></span>
+      </button>
+    </div>
+
+    <div id="goal-banner" class="goal-banner" aria-live="polite">
+      <div id="goal-title" class="goal-title">GOAL!</div>
+      <div class="goal-sub-wrap"><span id="goal-sub" class="goal-sub"></span></div>
+    </div>
+    <div id="phase-banner" class="phase-banner">KICK OFF</div>
+
+    <div id="desktop-hint" class="desktop-hint">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+      <span><kbd>SPACE</kbd> kick <i>hold for power</i></span>
+      <span><kbd>SHIFT</kbd> slide</span>
+      <span><kbd>E</kbd> jump</span>
+      <span><kbd>ESC</kbd> pause</span>
+    </div>
+
+    <div id="touch" class="touch-controls">
+      <div id="stick-zone" class="stick-zone" aria-label="Movement joystick">
+        <div id="joystick" class="joystick">
+          <div class="joy-ring"></div>
+          <div class="joy-cross"></div>
+          <div id="joystick-knob" class="joy-knob"></div>
+        </div>
+      </div>
+      <div class="action-pad">
+        <button id="btn-jump" class="act-btn small jump" aria-label="Jump and header">
+          <span class="act-key">JUMP</span><small>header</small>
+        </button>
+        <button id="btn-slide" class="act-btn small slide" aria-label="Slide tackle">
+          <span class="act-key">SLIDE</span><small>tackle</small>
+        </button>
+        <button id="btn-kick" class="act-btn kick" aria-label="Kick the ball, hold for power">
+          <span class="charge-ring"></span>
+          <span class="act-key">KICK</span><small>hold = power</small>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== MENU ============================== -->
+  <div id="menu" class="overlay menu-overlay">
+    <div class="menu-inner">
+      <div class="menu-copy">
+        <div class="eyebrow"><span class="pulse-dot"></span> NIGHT LEAGUE · 3V3 FOOTBALL</div>
+        <h1 class="logo"><span>FLARE</span><em>FC</em></h1>
+        <p class="tagline">Floodlit football. <b>Three-a-side.</b><br />A wet pitch, quick feet and one trophy on the line.</p>
+        <div class="menu-actions">
+          <button id="btn-play" class="btn btn-primary"><span class="btn-icon">▶</span> PLAY MATCH</button>
+          <div class="match-facts"><span>2:00 match</span><span>3 v 3</span><span>You vs AI</span></div>
+        </div>
+      </div>
+
+      <div class="menu-panel">
+        <div class="panel-block">
+          <div class="panel-label">GRAPHICS QUALITY</div>
+          <div class="segmented quality-row">
+            <button class="quality-btn" data-setting="auto">Auto</button>
+            <button class="quality-btn" data-setting="low">Low</button>
+            <button class="quality-btn" data-setting="medium">Medium</button>
+            <button class="quality-btn" data-setting="high">High</button>
+          </div>
+          <p class="panel-note">Auto picks Medium on phones and High on desktop. Lower settings turn off some post effects for a smoother game.</p>
+        </div>
+
+        <div class="panel-block controls-card">
+          <div class="ctrl-col">
+            <div class="panel-label">TOUCH</div>
+            <ul>
+              <li><span class="key-pill">Joystick</span> drag to move and aim</li>
+              <li><span class="key-pill">KICK</span> tap, or hold for power</li>
+              <li><span class="key-pill">SLIDE</span> lunge into a tackle</li>
+              <li><span class="key-pill">JUMP</span> rise and head the ball</li>
+            </ul>
+          </div>
+          <div class="ctrl-col">
+            <div class="panel-label">KEYBOARD</div>
+            <ul>
+              <li><span class="key-pill">WASD</span> / arrows to move</li>
+              <li><span class="key-pill">SPACE</span> kick (hold = power)</li>
+              <li><span class="key-pill">SHIFT</span> or K to slide</li>
+              <li><span class="key-pill">E</span> or J to jump</li>
+            </ul>
+          </div>
+        </div>
+        <p class="menu-tip">Kicks are physical: the boot has to reach the ball. Dribble close, face the ball, then swing. Hold <b>KICK</b> until contact for a power shot.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== PAUSE ============================== -->
+  <div id="pause" class="overlay modal-overlay hidden">
+    <div class="modal">
+      <div class="eyebrow">MATCH PAUSED</div>
+      <h2>TAKE A BREATHER</h2>
+      <div class="modal-actions">
+        <button id="btn-resume" class="btn btn-primary">RESUME</button>
+        <button id="btn-restart" class="btn btn-ghost">RESTART MATCH</button>
+        <button id="btn-quit" class="btn btn-ghost">MAIN MENU</button>
+      </div>
+      <div class="panel-block modal-quality">
+        <div class="panel-label">GRAPHICS QUALITY</div>
+        <div class="segmented quality-row">
+          <button class="quality-btn" data-setting="auto">Auto</button>
+          <button class="quality-btn" data-setting="low">Low</button>
+          <button class="quality-btn" data-setting="medium">Medium</button>
+          <button class="quality-btn" data-setting="high">High</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== END SCREEN ============================== -->
+  <div id="end" class="overlay modal-overlay hidden">
+    <div class="modal end-modal">
+      <div class="eyebrow">FULL TIME · 3V3 NIGHT LEAGUE</div>
+      <h2 id="end-title">YOU WIN!</h2>
+      <div id="end-score" class="end-score"></div>
+      <p id="end-sub" class="end-sub"></p>
+      <div class="modal-actions row">
+        <button id="btn-again" class="btn btn-primary">PLAY AGAIN</button>
+        <button id="btn-end-menu" class="btn btn-ghost">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== LOADING ============================== -->
+  <div id="loading">
+    <div class="loader-inner">
+      <div class="loader-ball"><i></i></div>
+      <div class="loader-logo">FLARE <em>FC</em></div>
+      <div class="loader-sub">NIGHT LEAGUE · 3V3</div>
+      <div class="loader-track"><div class="loader-bar"></div></div>
+      <div id="loader-text">Warming up…</div>
+      <div id="loader-error" class="loader-error hidden"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
