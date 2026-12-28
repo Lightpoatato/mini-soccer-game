@@ -75,6 +75,13 @@ export class Player {
     this.celebrateTarget = new THREE.Vector2();
     this.celebrating = false;
     this.landPulse = 0;
+    this.touchCooldown = 0;
+    this.dribbleCooldown = 0;
+    this.dribbleHold = 0;
+    this.dribbleSide = 1;
+    this.dribbleActive = false;
+    this.dribbleDirX = 1;
+    this.dribbleDirZ = 0;
 
     // foot / head markers for contact tests
     this.footWorld = [new THREE.Vector3(), new THREE.Vector3()];
@@ -390,6 +397,8 @@ export class Player {
     this.kickHit = false; this.slideHitBall = false; this.slideHitOpponents.clear();
     this.jumpHeaderHit = false;
     this.kickCooldown = 0; this.slideCooldown = 0; this.headerCooldown = 0;
+    this.touchCooldown = 0; this.dribbleCooldown = 0; this.dribbleHold = 0; this.dribbleSide = 1; this.dribbleActive = false;
+    this.dribbleDirX = 1; this.dribbleDirZ = 0;
     this.celebrating = false;
     this.animClock = Math.random() * 10;
     this.root.position.set(x, 0, z);

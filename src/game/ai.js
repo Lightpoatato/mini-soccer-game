@@ -35,6 +35,9 @@ export function updateAI(game, dt) {
   const all = [...home, ...away];
   const ballPos = ball.pos;
   const bx = ballPos.x, bz = ballPos.z, by = ballPos.y;
+  const userP = home[0];
+  const userBallD = userP ? Math.hypot(userP.pos.x - bx, userP.pos.y - bz) : 99;
+  const userHasBall = !!userP && userBallD < 1.5 && by < 1.05;
 
   // nearest outfield player per team + overall owner
   let owner = null, ownerDist = 1e9;
@@ -122,7 +125,8 @@ export function updateAI(game, dt) {
 
       // ---------------------------------------------------------- outfield
       const isClosest = nearestOut[team].p === p;
-      const onBall = isClosest && dBall < 1.32 && by < 1.05;
+      // Home AI stays off the ball while the user has it at their feet.
+      const onBall = isClosest && dBall < 1.32 && by < 1.05 && !(team === 0 && userHasBall);
       const distGoal = Math.hypot(targetGoalX - px, 0 - pz);
 
       // think tick: choose intent
@@ -245,20 +249,19 @@ export function updateAI(game, dt) {
           if (dBall > 1.05) setMoveTo(p, bx, bz, 5.4, 0.1);
           else setMoveTo(p, px + (bx - px) * 0.2, pz + (bz - pz) * 0.2, 2.2, 0.0);
         } else {
-          // dribble toward goal: seek a central lane and push the ball with body touches
+          // dribble toward goal: carry the ball on the lane to goal. The shared
+          // dribble touches keep it near the feet; go and collect it if it is
+          // loose or has slipped behind.
           const laneZ = clamp(pz * 0.55, -4.2, 4.2);
           const gx2 = targetGoalX - attack * 1.4;
           const dx = gx2 - px, dz = laneZ - pz;
           const d = Math.hypot(dx, dz) || 1;
           const ddx = dx / d, ddz = dz / d;
-          // When the ball is ahead of our body, run through a point just past it
-          // along the dribble lane so body touches push it goalward. Once it is at
-          // our feet, simply run the lane and keep touching it forward.
-          if (dBall > 0.62) {
-            const tx = bx + ddx * 0.4, tz = bz + ddz * 0.4;
-            const mx = tx - px, mz = tz - pz;
-            const ml = Math.hypot(mx, mz) || 1;
-            p.setMove(mx / ml, mz / ml, 6.2);
+          const ahead = (bx - px) * ddx + (bz - pz) * ddz;
+          if (dBall > 1.02 || (ahead < 0.15 && dBall < 0.95)) {
+            const stepX = clamp(bx - ddx * 0.10, -FIELD.PLAYER_WALL_X, FIELD.PLAYER_WALL_X);
+            const stepZ = clamp(bz - ddz * 0.10, -FIELD.PLAYER_WALL_Z, FIELD.PLAYER_WALL_Z);
+            setMoveTo(p, stepX, stepZ, 6.25, 0.04);
           } else {
             p.setMove(ddx, ddz, 6.05);
           }
@@ -301,7 +304,7 @@ export function updateAI(game, dt) {
         continue;
       }
 
-      const teamInPossession = ownerTeam === team;
+      const teamInPossession = ownerTeam === team || (team === 0 && userHasBall);
       if (teamInPossession) {
         // support / cover while a teammate is on the ball
         if (team === 0) {
@@ -334,7 +337,7 @@ export function updateAI(game, dt) {
       if (team === 0 && user) {
         const dUser = Math.hypot(user.pos.x - bx, user.pos.y - bz);
         shouldChase = dBall + 0.45 < dUser;
-        if (ownerActive && owner === user) shouldChase = false;
+        if ((ownerActive && owner === user) || userHasBall) shouldChase = false;
       }
 
       if (shouldChase) {

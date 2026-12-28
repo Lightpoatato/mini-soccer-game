@@ -9,6 +9,8 @@ import { updateAI } from './ai.js';
 import { clamp, lerp, smoothstep } from '../core/textures.js';
 
 const R = FIELD.BALL_R;
+const DRIBBLE_RADIUS = 1.08;
+const DRIBBLE_RETAIN_RADIUS = 1.6;
 const USER_SPEED = 7.15;
 const GOAL_DURATION = 3.9;
 const CONFETTI_HOME = [0, 1, 2, 3, 7];
@@ -283,6 +285,8 @@ export class Game {
     for (const p of all) {
       p._prevX = p.pos.x; p._prevZ = p.pos.y;
       p.touchCooldown = Math.max(0, (p.touchCooldown || 0) - dt);
+      p.dribbleCooldown = Math.max(0, (p.dribbleCooldown || 0) - dt);
+      p.dribbleHold = Math.max(0, (p.dribbleHold || 0) - dt);
     }
 
     // ---- user movement
@@ -438,6 +442,7 @@ export class Game {
     );
     const spin = new THREE.Vector3(dirZ * topSpin, spinY, -dirX * topSpin);
     ball.kick(newVel, spin);
+    ball.kickLock = 0.32;
     ball.lastKicker = p; ball.lastToucher = p; ball.lastTouchTeam = p.team;
 
     const cx = hit.px, cz = hit.pz;
@@ -477,6 +482,7 @@ export class Game {
             new THREE.Vector3(dz * top, spinY, -dx * top),
           );
           ball.pos.y = Math.max(ball.pos.y, R + 0.01);
+          ball.kickLock = 0.36;
           ball.lastKicker = p; ball.lastToucher = p; ball.lastTouchTeam = p.team;
           this.particles.emitGrass(ball.pos.x, ball.pos.z, 34, dx, dz, 1.15);
           this.particles.emitDust(c.cx, 0.14, c.cz, 10, dx, dz, 0.9);
@@ -543,29 +549,100 @@ export class Game {
 
   _handleDribbles() {
     const ball = this.ball;
+    const user = this.user;
+    const userNearBall = Math.hypot(ball.pos.x - user.pos.x, ball.pos.z - user.pos.y) < 1.35;
+
+    // ---- pick one player to carry the ball with dribbling touches
+    let controller = null;
+    if (ball.pos.y <= R + 0.07 && ball.vel.y <= 0.9 && ball.kickLock <= 0) {
+      let bestD = 1e9;
+      for (const p of this.all) {
+        if (p.state !== 'idle' && p.state !== 'run') continue;
+        if (p.airY > 0.03 || p.isKeeper) continue;
+        if (!p.moveActive || p.speed < 0.85) continue;
+        if (!p.isUser && p.ai && (p.ai.intent === 'shoot' || p.ai.intent === 'pass')) continue;
+        // Home AI never takes the ball away from the user's feet.
+        if (p.team === 0 && !p.isUser && userNearBall) continue;
+        const d = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.y);
+        // A player who just had the ball keeps a short claim while turning.
+        const reach = (p.dribbleHold || 0) > 0 ? DRIBBLE_RETAIN_RADIUS : DRIBBLE_RADIUS;
+        if (d > reach) continue;
+        if (p.isUser) { controller = p; break; } // the user always gets first claim
+        if (d < bestD) { bestD = d; controller = p; }
+      }
+    }
+    for (const p of this.all) p.dribbleActive = (p === controller);
+
+    if (controller) {
+      const p = controller;
+      p.dribbleHold = 0.32;
+      const dx = ball.pos.x - p.pos.x, dz = ball.pos.z - p.pos.y;
+      const dist = Math.hypot(dx, dz);
+      // On a sharp turn (or if the ball slips away), touch at once so the ball
+      // changes direction with the player instead of running off.
+      const turnDot = p.moveDir.x * (p.dribbleDirX || 0) + p.moveDir.y * (p.dribbleDirZ || 0);
+      const sharpTurn = turnDot < 0.72;
+      p.dribbleDirX = p.moveDir.x; p.dribbleDirZ = p.moveDir.y;
+      if (sharpTurn || (dist > 1.15 && (p.dribbleCooldown || 0) > 0.06)) p.dribbleCooldown = 0;
+      const minD = 0.585;
+      if (dist < minD) {
+        // keep the ball just outside the legs
+        let nx, nz;
+        if (dist > 1e-4) { nx = dx / dist; nz = dz / dist; } else { nx = p.moveDir.x; nz = p.moveDir.y; }
+        const overlap = minD - dist;
+        ball.pos.x += nx * overlap; ball.pos.z += nz * overlap;
+      }
+      if ((p.dribbleCooldown || 0) <= 0) {
+        const speed = p.speed;
+        const dirX = p.moveDir.x, dirZ = p.moveDir.y;
+        // alternate feet: tap the ball a little to the left and right of the run line
+        p.dribbleSide = -(p.dribbleSide || 1);
+        const lead = clamp(0.62 + speed * 0.022, 0.62, 0.82);
+        const side = 0.17 * p.dribbleSide;
+        const tx = p.pos.x + dirX * lead + (-dirZ) * side;
+        const tz = p.pos.y + dirZ * lead + (dirX) * side;
+        // steer the ball gently toward that spot ahead of the feet
+        let cx = (tx - ball.pos.x) * 5.2, cz = (tz - ball.pos.z) * 5.2;
+        const cl = Math.hypot(cx, cz);
+        const maxCorr = dist > 1.0 ? 3.0 : 2.2;
+        if (cl > maxCorr) { cx *= maxCorr / cl; cz *= maxCorr / cl; }
+        // small toe touch: forward with the run plus a light side nudge
+        const push = 0.30 + speed * 0.015;
+        const nudge = 0.35 * p.dribbleSide;
+        ball.vel.x = p.vel.x + dirX * push + (-dirZ) * nudge + cx;
+        ball.vel.z = p.vel.y + dirZ * push + (dirX) * nudge + cz;
+        if (ball.pos.y <= R + 0.035) ball.vel.y = 0;
+        ball.omega.x = ball.vel.z / R;
+        ball.omega.z = -ball.vel.x / R;
+        p.dribbleCooldown = 0.155;
+        ball.lastToucher = p; ball.lastTouchTeam = p.team;
+      }
+    }
+
+    // ---- ordinary physical body contacts for players not carrying the ball
     if (ball.pos.y > 0.98) return;
     for (const p of this.all) {
+      if (p === controller) continue;
       const st = p.state;
-      if (st === 'kick' || st === 'slide' || st === 'stumble' || st === 'celebrate') continue;
+      if (st !== 'idle' && st !== 'run') continue;
+      if (p.team === 0 && !p.isUser && userNearBall) continue; // teammates leave the user's ball alone
       const dx = ball.pos.x - p.pos.x, dz = ball.pos.z - p.pos.y;
       const dist = Math.hypot(dx, dz);
       const minD = 0.585;
       if (dist >= minD) continue;
       let nx, nz;
       if (dist > 1e-4) { nx = dx / dist; nz = dz / dist; } else { nx = Math.cos(p.facing); nz = Math.sin(p.facing); }
-      // resolve overlap so the ball never sinks into a player
       const overlap = minD - dist;
       ball.pos.x += nx * overlap; ball.pos.z += nz * overlap;
       if ((p.touchCooldown || 0) > 0) continue;
       const rvx = ball.vel.x - p.vel.x, rvz = ball.vel.z - p.vel.y;
       const vn = rvx * nx + rvz * nz;
       if (vn >= 0.08) continue;
-      // soft dribbling touch: reflects the closing speed with low restitution
+      // soft body contact: reflects the closing speed with low restitution
       const e = 0.14;
       const j = -(1 + e) * vn;
       ball.vel.x += nx * j + p.vel.x * 0.05;
       ball.vel.z += nz * j + p.vel.y * 0.05;
-      // body push keeps the ball rolling just ahead of the runner
       const push = Math.min(0.9, p.vel.length() * 0.1);
       ball.vel.x += nx * push * 0.4; ball.vel.z += nz * push * 0.4;
       ball.omega.x += nz * j * 0.35; ball.omega.z -= nx * j * 0.35;
@@ -757,25 +834,31 @@ export class Game {
       lx = s.pos.x; ly = 0.95 + s.airY * 0.4; lz = s.pos.y;
       fov = 44; damp = 6.5;
     } else {
-      // broadcast follow camera behind the user, looking toward the opponent goal
+      // broadcast follow camera behind the user, looking toward the opponent goal.
+      // The target follows the player across the whole playable area (to the goal
+      // line, behind the goal and into the corners), and stays on the player's z
+      // line so the character is always inside the frame, even on a tall phone.
       const u = this.user, b = this.ball;
-      const fx = lerp(u.pos.x, b.pos.x, 0.34);
-      const fz = lerp(u.pos.y, b.pos.z, 0.34);
-      const tx = clamp(fx, -14.0, 16.0);
-      const tz = clamp(fz, -6.5, 6.5);
       const aspect = cam.aspect || 1.6;
       const portrait = aspect < 0.82;
       const back = portrait ? 12.6 : 11.3;
       const height = portrait ? 9.8 : 7.5;
-      px = clamp(tx - back, -24.0, 9.0);
+      const lead = 1.25;
+      // A small bounded ball bias keeps the framing lively without moving the
+      // player off centre. Lateral (z) follows the player exactly.
+      const biasX = clamp((b.pos.x - u.pos.x) * 0.22, -1.1, 1.1);
+      const anchorX = clamp(u.pos.x + biasX, -FIELD.PLAYER_WALL_X, FIELD.PLAYER_WALL_X);
+      const anchorZ = clamp(u.pos.y, -FIELD.PLAYER_WALL_Z, FIELD.PLAYER_WALL_Z);
+      // Camera stays in front of the end stand and inside the side stands.
+      px = clamp(anchorX - back, -25.35, 23.5);
       py = height;
-      pz = tz * 0.32;
-      lx = tx + 2.9;
+      pz = anchorZ;
+      lx = clamp(anchorX + lead, -FIELD.PLAYER_WALL_X - 0.4, FIELD.PLAYER_WALL_X + 0.4);
       ly = 0.85;
-      lz = tz * 0.92 + 0.1;
+      lz = anchorZ;
       fov = portrait ? 62 : 49;
-      damp = 5.0;
-      if (this.phase === 'kickoff') damp = 3.2;
+      damp = 11.0;
+      if (this.phase === 'kickoff') damp = 4.0;
     }
     if (this.camSnap) {
       this.camPos.set(px, py, pz); this.camLook.set(lx, ly, lz);

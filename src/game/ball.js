@@ -33,6 +33,7 @@ export class Ball {
     this.lastKicker = null;
     this.lastToucher = null;
     this.lastTouchTeam = -1;
+    this.kickLock = 0; // dribble touches pause after a kick/header/slide so the ball can get away
     this.events = []; // { type:'bounce'|'board'|'post'|'net', speed, x,y,z }
 
     const geo = new THREE.SphereGeometry(R, 40, 28);
@@ -78,6 +79,7 @@ export class Ball {
     this.lastKicker = null;
     this.lastToucher = null;
     this.lastTouchTeam = -1;
+    this.kickLock = 0;
     this.events.length = 0;
     this.syncMesh();
   }
@@ -97,6 +99,7 @@ export class Ball {
   addSpin(dw) { this.omega.add(dw); }
 
   step(dt) {
+    this.kickLock = Math.max(0, this.kickLock - dt);
     // two physics substeps keep the fast ball from tunnelling and give crisp bounces
     const sub = 2;
     const h = dt / sub;
