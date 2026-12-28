@@ -568,8 +568,15 @@ function frame(nowMs) {
 
   updateHud();
 
-  // planar reflection -> post FX chain
-  reflection.update(scene, camera);
+  // Phone Low preset: update the planar reflection and shadow map every other
+  // frame. High/Medium keep both every frame. The ball, players and camera are
+  // still simulated and drawn every frame.
+  const alternateFx = !quality.shadowsEveryFrame;
+  const fxFrame = !alternateFx || (framesRendered % 2 === 0);
+  if (alternateFx) renderer.shadowMap.autoUpdate = false;
+  else renderer.shadowMap.autoUpdate = true;
+  renderer.shadowMap.needsUpdate = fxFrame;
+  if (fxFrame) reflection.update(scene, camera);
   postfx.render(dt, t, game.motionSmooth, game.flash);
 
   if (++framesRendered === 1) {

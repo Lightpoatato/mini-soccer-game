@@ -305,6 +305,23 @@ export class Player {
       this.hips.push(hip); this.knees.push(knee); this.ankles.push(ankle); this.footMarkers.push(marker);
     }
 
+    // Low preset on phones: AI players keep their kit look but drop the smallest
+    // meshes and cast shadows only from torso, head, shorts and shins.
+    if (opts.lowDetail && !this.isUser) {
+      this.root.traverse((o) => {
+        if (!o.isMesh) return;
+        const pg = o.geometry.parameters || {};
+        const gt = o.geometry.type;
+        if (gt === 'SphereGeometry' && pg.radius < 0.09) { o.visible = false; return; }
+        if (!o.castShadow) return;
+        const keep = (gt === 'CapsuleGeometry' && pg.radius >= 0.2)
+          || (gt === 'SphereGeometry' && pg.radius >= 0.13)
+          || (gt === 'CylinderGeometry' && pg.height >= 0.4)
+          || (gt === 'CylinderGeometry' && pg.radiusTop >= 0.1);
+        o.castShadow = keep;
+      });
+    }
+
     // ----- scene-level helpers: contact AO blob, selection ring
     const blobMat = cm(`blob:${this.team}`, () => new THREE.MeshBasicMaterial({ map: opts.blobTexture, transparent: true, opacity: 0.56, depthWrite: false, color: 0x000000 }));
     this.blob = new THREE.Mesh(cg('PlaneGeometry(1, 1)', () => new THREE.PlaneGeometry(1, 1)), blobMat);
