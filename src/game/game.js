@@ -1,8 +1,8 @@
-// Match orchestration: 3v3 (you + AI midfielder + keeper vs two outfielders +
-// keeper), contact-based kicking/tackling/headers, scoring, clock, kickoffs,
-// goal celebrations with slow-mo and camera cut, plus the broadcast camera.
+// Match orchestration: full 11v11 (4-3-3, you as centre forward), contact-based
+// kicking/tackling/headers, passing, scoring, clock, kickoffs, goal celebrations
+// with slow-mo and camera cut, plus the broadcast follow camera.
 import * as THREE from 'three';
-import { FIELD, TEAMS } from './constants.js';
+import { FIELD, TEAMS, FORMATION_433, formationSpot } from './constants.js';
 import { Player, FOOT_RADIUS, HEAD_RADIUS, KICK_CONTACT_START, KICK_CONTACT_END } from './player.js';
 import { Ball } from './ball.js';
 import { updateAI } from './ai.js';
@@ -11,6 +11,9 @@ import { clamp, lerp, smoothstep } from '../core/textures.js';
 const R = FIELD.BALL_R;
 const DRIBBLE_RADIUS = 1.08;
 const DRIBBLE_RETAIN_RADIUS = 1.6;
+const DRIBBLE_ORBIT_RADIUS = 0.94;
+const DRIBBLE_LEAD_MIN = 0.54;
+const DRIBBLE_LEAD_MAX = 0.70;
 const USER_SPEED = 7.15;
 const GOAL_DURATION = 3.9;
 const CONFETTI_HOME = [0, 1, 2, 3, 7];
@@ -57,8 +60,9 @@ function closestOnSeg2D(px, pz, ax, az, bx, bz) {
 }
 
 export class Game {
-  constructor({ scene, camera, textures, particles, stadium, postfx, sssLight, events = {} }) {
+  constructor({ scene, camera, textures, particles, stadium, postfx, sssLight, events = {}, qualityName = 'medium' }) {
     this.scene = scene;
+    this.lowDetail = qualityName === 'low';
     this.camera = camera;
     this.textures = textures;
     this.particles = particles;
@@ -68,7 +72,9 @@ export class Game {
     this.events = events;
 
     this.input = { moveX: 0, moveY: 0, kickHeld: false };
-    this.pending = { kick: false, slide: false, jump: false };
+    this.pending = { kick: false, slide: false, jump: false, pass: false };
+    this.callTimer = 0;
+    this.aiStats = this._freshStats();
 
     this.scores = [0, 0];
     this.timeLeft = FIELD.MATCH_TIME;
@@ -97,31 +103,61 @@ export class Game {
     this.enterMenu();
   }
 
+  _freshStats() {
+    return { passes: 0, userPasses: 0, clears: 0, shots: 0, ownGoals: 0, safetyAdjusts: 0, passLog: [] };
+  }
+
   _createPlayers() {
-    const homeKit = TEAMS[0], awayKit = TEAMS[1];
-    const common = (team, index, role, cfg) => ({
-      team, index, role, kit: cfg.kit, name: cfg.name, number: cfg.number, isUser: cfg.isUser,
-      skin: cfg.skin, skinCss: cfg.skinCss, hair: cfg.hair, boot: cfg.boot, hairStyle: cfg.hairStyle,
-      numberColor: cfg.numberColor || '#f4f1e6', fabricNormal: this.textures.fabric, blobTexture: this.textures.blob,
-      sssLight: this.sssLight, x: 0, z: 0, facing: 0,
-    });
-    const defs = [
-      { team: 0, index: 0, role: 'striker', kit: homeKit, name: 'You', number: 10, isUser: true, skin: 0xd9a37a, skinCss: '#d9a37a', hair: 0x24160f, boot: 0x101522, hairStyle: 0, numberColor: '#fff6e6' },
-      { team: 0, index: 1, role: 'mid', kit: homeKit, name: 'Kai', number: 7, skin: 0x915f3d, skinCss: '#915f3d', hair: 0x0e0b09, boot: 0x1b2440, hairStyle: 1, numberColor: '#fff6e6' },
-      { team: 0, index: 2, role: 'gk', kit: gkKit(homeKit), name: 'Nico', number: 1, skin: 0xf0c29d, skinCss: '#f0c29d', hair: 0x5a3a24, boot: 0x22160e, hairStyle: 2, numberColor: '#101522' },
-      { team: 1, index: 0, role: 'striker', kit: awayKit, name: 'Vega', number: 9, skin: 0xb97b52, skinCss: '#b97b52', hair: 0x1a110d, boot: 0x1d1f2a, hairStyle: 3, numberColor: '#fff6e6' },
-      { team: 1, index: 1, role: 'def', kit: awayKit, name: 'Rook', number: 4, skin: 0x6f4a33, skinCss: '#6f4a33', hair: 0x0c0b0a, boot: 0xf2f3f6, hairStyle: 0, numberColor: '#fff6e6' },
-      { team: 1, index: 2, role: 'gk', kit: gkKit(awayKit, '#130f22'), name: 'Dax', number: 1, skin: 0xe2b48c, skinCss: '#e2b48c', hair: 0x2b1b12, boot: 0x1b1d27, hairStyle: 1, numberColor: '#f4f1e6' },
+    // [name, number, skin, hair, boot, hairStyle]
+    const homePlayers = [
+      ['You', 10, 0xd9a37a, 0x24160f, 0x101522, 0],
+      ['Juno', 7, 0x915f3d, 0x0e0b09, 0x1b2440, 1],
+      ['Rafa', 11, 0xf0c29d, 0x5a3a24, 0xf2f3f6, 2],
+      ['Kai', 6, 0xb97b52, 0x1a110d, 0x101522, 0],
+      ['Milo', 8, 0x6f4a33, 0x0c0b0a, 0xf2f3f6, 3],
+      ['Theo', 14, 0xe2b48c, 0x2b1b12, 0x1b2440, 1],
+      ['Owen', 3, 0xd9a37a, 0x3a2415, 0x101522, 2],
+      ['Zane', 4, 0x8a5738, 0x0e0b09, 0xf2f3f6, 0],
+      ['Iker', 5, 0xc68d63, 0x24160f, 0x101522, 3],
+      ['Luca', 2, 0x5e3a25, 0x0c0b0a, 0x1b2440, 1],
+      ['Nico', 1, 0xf0c29d, 0x5a3a24, 0x22160e, 2],
+    ];
+    const awayPlayers = [
+      ['Vega', 9, 0xb97b52, 0x1a110d, 0x1d1f2a, 3],
+      ['Dante', 11, 0x6f4a33, 0x0c0b0a, 0xf2f3f6, 0],
+      ['Rio', 7, 0xdca57a, 0x2b1b12, 0x1d1f2a, 2],
+      ['Rook', 4, 0x8a5738, 0x0e0b09, 0x1d1f2a, 1],
+      ['Soren', 8, 0xe2b48c, 0x5a3a24, 0xf2f3f6, 0],
+      ['Ari', 10, 0xf7d7b5, 0x3a2415, 0x1d1f2a, 3],
+      ['Bram', 3, 0xd9a37a, 0x24160f, 0xf2f3f6, 2],
+      ['Knox', 5, 0x5e3a25, 0x0c0b0a, 0x1d1f2a, 0],
+      ['Enzo', 6, 0xb97b52, 0x1a110d, 0xf2f3f6, 1],
+      ['Taro', 2, 0xf0c29d, 0x2b1b12, 0x1d1f2a, 2],
+      ['Dax', 1, 0xe2b48c, 0x2b1b12, 0x1b1d27, 1],
     ];
     this.home = [];
     this.away = [];
     this.all = [];
-    for (const d of defs) {
-      const opts = common(d.team, d.index, d.role, d);
-      opts.facing = d.team === 0 ? 0 : Math.PI;
-      const p = new Player(this.scene, opts);
-      if (d.team === 0) this.home.push(p); else this.away.push(p);
-      this.all.push(p);
+    for (const team of [0, 1]) {
+      const kit = TEAMS[team];
+      const squad = team === 0 ? homePlayers : awayPlayers;
+      for (let i = 0; i < FORMATION_433.length; i++) {
+        const [name, number, skin, hair, boot, hairStyle] = squad[i];
+        const role = FORMATION_433[i].role;
+        const isGK = role === 'gk';
+        const numberColor = isGK ? (team === 0 ? '#101522' : '#f4f1e6') : '#fff6e6';
+        const opts = {
+          team, index: i, role,
+          kit: isGK ? gkKit(kit, team === 0 ? '#101522' : '#130f22') : kit,
+          name, number, isUser: team === 0 && i === 0,
+          skin, skinCss: `#${skin.toString(16).padStart(6, '0')}`, hair, boot, hairStyle, numberColor,
+          fabricNormal: this.textures.fabric, blobTexture: this.textures.blob, sssLight: this.sssLight,
+          lowDetail: this.lowDetail, x: 0, z: 0, facing: team === 0 ? 0 : Math.PI,
+        };
+        const p = new Player(this.scene, opts);
+        if (team === 0) this.home.push(p); else this.away.push(p);
+        this.all.push(p);
+      }
     }
     this.user = this.home[0];
   }
@@ -131,6 +167,7 @@ export class Game {
       if (p.isUser) continue;
       p.ai.think = 0.05 + Math.random() * 0.1;
       p.ai.intent = 'none';
+      p.ai.passTarget = null;
       p.ai.shootBias = Math.random();
       p.ai.cooldown = 0; p.ai.passCooldown = 0; p.ai.tackleCooldown = 0; p.ai.kickCooldown = 0;
       p.ai.curl = 0; p.ai.aimX = 1; p.ai.aimZ = 0; p.ai.power = 0.6; p.ai.forceShoot = false;
@@ -140,15 +177,21 @@ export class Game {
 
   // ------------------------------------------------------------------ flow
   _placeFormation() {
-    const P = [
-      [this.home[0], -1.2, 0.15, 0],
-      [this.home[1], -6.3, -4.3, 0],
-      [this.home[2], -FIELD.HALF_X + 1.25, 0, 0],
-      [this.away[0], 1.25, -0.4, Math.PI],
-      [this.away[1], 6.6, 3.4, Math.PI],
-      [this.away[2], FIELD.HALF_X - 1.25, 0, Math.PI],
-    ];
-    for (const [p, x, z, f] of P) p.resetTo(x, z, f, 'idle');
+    const spot = {};
+    for (const team of [0, 1]) {
+      const list = team === 0 ? this.home : this.away;
+      const facing = team === 0 ? 0 : Math.PI;
+      for (const p of list) {
+        formationSpot(team, p.index, spot);
+        let x = spot.x, z = spot.z;
+        // Kickoff: both teams start in their own half; the user's striker is
+        // closest to the centre spot and the AI centre forward waits just behind.
+        if (p.index === 0) { x = team === 0 ? -1.0 : 2.4; z = team === 0 ? 0.12 : -0.25; }
+        else if (p.index === 1) { x = team === 0 ? -2.6 : 2.8; z = -7.2; }
+        else if (p.index === 2) { x = team === 0 ? -2.6 : 2.8; z = 7.2; }
+        p.resetTo(x, z, facing, 'idle');
+      }
+    }
   }
 
   enterMenu() {
@@ -158,6 +201,9 @@ export class Game {
     this.goalScorer = null;
     this.nextBurst = 0;
     this.flash = 0;
+    this.callTimer = 0;
+    this.pending.pass = false;
+    this.aiStats = this._freshStats();
     this._resetAIState();
     this._placeFormation();
     this.ball.reset(0, 0);
@@ -176,8 +222,10 @@ export class Game {
     this.goalScorer = null;
     this.goalTime = 0; this.goalSlowTimer = 0;
     this.flash = 0;
+    this.callTimer = 0;
+    this.aiStats = this._freshStats();
     this._resetAIState();
-    this.pending.kick = false; this.pending.slide = false; this.pending.jump = false;
+    this.pending.kick = false; this.pending.slide = false; this.pending.jump = false; this.pending.pass = false;
     this.input.kickHeld = false;
     this._placeFormation();
     this.ball.reset(0, 0);
@@ -190,8 +238,9 @@ export class Game {
   _beginKickoff() {
     this.phase = 'kickoff';
     this.kickoffTimer = 1.2;
+    this.callTimer = 0;
     this._resetAIState();
-    this.pending.kick = false; this.pending.slide = false; this.pending.jump = false;
+    this.pending.kick = false; this.pending.slide = false; this.pending.jump = false; this.pending.pass = false;
     this.input.kickHeld = false;
     this._placeFormation();
     this.ball.reset(0, 0);
@@ -214,6 +263,38 @@ export class Game {
   requestKick() { if (this.phase === 'play') this.pending.kick = true; }
   requestSlide() { if (this.phase === 'play') this.pending.slide = true; }
   requestJump() { if (this.phase === 'play') this.pending.jump = true; }
+  requestPass() { if (this.phase === 'play') this.pending.pass = true; }
+
+  // The user's pass is a quick one-touch pass: aim at the best mate and strike the
+  // ball at the feet directly, so a sideways or backward-angled pass still works.
+  _userPass(p, target, ax, az, power, along) {
+    const b = this.ball;
+    p.kickKind = 'pass'; p.kickPower = power; p.kickAim.set(ax, az);
+    p.kickPassTo = target ? target.name : null;
+    p.facing = Math.atan2(az, ax); p.ai.curl = 0;
+    p.kickCooldown = Math.max(p.kickCooldown || 0, 0.12);
+    this._applyKickContact(p, { px: b.pos.x, py: b.pos.y, pz: b.pos.z, nx: ax, ny: 0, nz: az }, false);
+    p.kickKind = 'kick'; p.kickPassTo = null;
+  }
+
+  _bestPassTargetForUser() {
+    const u = this.user, attack = TEAMS[0].attackDir;
+    let best = null, bestScore = -1e9;
+    for (const m of this.home) {
+      if (m === u || m.isKeeper) continue;
+      const md = Math.hypot(m.pos.x - u.pos.x, m.pos.y - u.pos.y);
+      if (md < 5 || md > 36) continue;
+      const adv = (m.pos.x - u.pos.x) * attack;
+      if (adv < -3.5) continue;
+      let open = 99;
+      for (const o of this.away) open = Math.min(open, Math.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y));
+      let score = adv * 0.6 + Math.min(md, 20) * 0.15 + Math.min(open, 9) * 1.15 - Math.max(0, -adv) * 0.5;
+      if (m.role === 'winger' && adv > 4) score += 1.2;
+      if (m.role === 'mid' && adv > -2) score += 0.5;
+      if (score > bestScore) { bestScore = score; best = m; }
+    }
+    return best;
+  }
 
   getTimeScale() { return this.phase === 'goal' && this.goalSlowTimer > 0 ? 0.4 : 1.0; }
 
@@ -282,6 +363,7 @@ export class Game {
 
   _stepPlay(dt) {
     const all = this.all, user = this.user;
+    this.callTimer = Math.max(0, this.callTimer - dt);
     for (const p of all) {
       p._prevX = p.pos.x; p._prevZ = p.pos.y;
       p.touchCooldown = Math.max(0, (p.touchCooldown || 0) - dt);
@@ -307,6 +389,30 @@ export class Game {
         // stride speed follows a ball rolling along (or toward) the chosen line
         const along = this.ball.vel.x * aim.x + this.ball.vel.z * aim.z;
         user.startKick(aim.x, aim.z, 0.62, 1.75 + clamp(along + 0.7, 0, 7.2));
+      }
+    }
+    if (this.pending.pass) {
+      this.pending.pass = false;
+      const b = this.ball;
+      const dBall = Math.hypot(b.pos.x - user.pos.x, b.pos.z - user.pos.y);
+      if (user.canKick && dBall < 1.55 && b.pos.y < 1.05) {
+        const target = this._bestPassTargetForUser();
+        if (target) {
+          const pd = Math.hypot(target.pos.x - user.pos.x, target.pos.y - user.pos.y);
+          const lead = clamp(pd / 22, 0.10, 0.38);
+          const tx = clamp(target.pos.x + target.vel.x * lead, -FIELD.BALL_WALL_X + 0.8, FIELD.BALL_WALL_X - 0.8);
+          const tz = clamp(target.pos.y + target.vel.y * lead, -FIELD.BALL_WALL_Z + 0.8, FIELD.BALL_WALL_Z - 0.8);
+          let ax = tx - user.pos.x, az = tz - user.pos.y;
+          const al = Math.hypot(ax, az) || 1;
+          ax /= al; az /= al;
+          const power = clamp(0.24 + pd * 0.011, 0.28, 0.5);
+          const along = b.vel.x * ax + b.vel.z * az;
+          this._userPass(user, target, ax, az, power, along);
+        }
+      } else {
+        // No ball at the feet: ask the nearest teammate to play it forward to us.
+        this.callTimer = 2.2;
+        this.events.onCall?.();
       }
     }
     if (this.pending.slide) {
@@ -343,7 +449,7 @@ export class Game {
     this._handleKickSweeps();
     this._handleSlideSweeps();
     this._handleHeaderSweeps();
-    this._handleDribbles();
+    this._handleDribbles(dt);
 
     // remember effector positions for next substep's swept tests
     for (const p of all) {
@@ -408,7 +514,10 @@ export class Game {
       const t = p.stateTime;
       if (t < KICK_CONTACT_START || t > KICK_CONTACT_END + 0.035) continue;
       const a = p.footSweepPrev[1], b = p.footWorld[1];
-      const hit = sweepPointSphere(a.x, a.y, a.z, b.x, b.y, b.z, ball.pos.x, ball.pos.y, ball.pos.z, FOOT_RADIUS + R);
+      // Passes use a slightly wider inside-foot sweep so a pass aimed at a
+      // teammate to the side still connects with a ball at the user's feet.
+      const sweepR = FOOT_RADIUS + R + (p.kickKind === 'pass' ? 0.26 : 0);
+      const hit = sweepPointSphere(a.x, a.y, a.z, b.x, b.y, b.z, ball.pos.x, ball.pos.y, ball.pos.z, sweepR);
       if (!hit) continue;
       p.kickHit = true;
       this._applyKickContact(p, hit, false);
@@ -426,15 +535,18 @@ export class Game {
     const dl = Math.hypot(dirX, dirZ) || 1;
     dirX /= dl; dirZ /= dl;
 
-    let power = clamp(p.kickPower, 0.3, 1.0);
+    const isPass = !isHeader && p.kickKind === 'pass';
+    let power = isPass ? clamp(p.kickPower, 0.16, 0.62) : clamp(p.kickPower, 0.3, 1.0);
     if (isHeader) power = clamp(p.ai.headerPower || 0.72, 0.5, 1.0);
-    const speed = (isHeader ? 8.2 : 9.5) + 22.5 * power;
-    const carry = Math.max(0, p.vel.x * dirX + p.vel.y * dirZ) * 0.42;
+    // A pass is a lower, controlled kick; power kicks, shots and clearances keep
+    // the original full-strength ball physics.
+    const speed = isHeader ? 8.2 + 22.5 * power : isPass ? 5.0 + 16.0 * power : 9.5 + 22.5 * power;
+    const carry = Math.max(0, p.vel.x * dirX + p.vel.y * dirZ) * (isPass ? 0.28 : 0.42);
     const lateralV = p.vel.y * dirX - p.vel.x * dirZ; // player's sideways motion relative to aim
     const total = speed + carry;
-    const vy = isHeader ? (1.7 + power * 1.8) : (1.7 + power * 2.9);
-    const spinY = clamp(lateralV * 1.35 + (p.ai.curl || 0) * 8.5 * power, -18, 18);
-    const topSpin = (isHeader ? 2.0 : 2.5) + power * 6.5;
+    const vy = isHeader ? (1.7 + power * 1.8) : isPass ? (0.28 + power * 0.5) : (1.7 + power * 2.9);
+    const spinY = clamp(lateralV * (isPass ? 0.55 : 1.35) + (p.ai.curl || 0) * 8.5 * power, -18, 18);
+    const topSpin = isHeader ? 2.0 + power * 6.5 : isPass ? 2.0 + power * 3.0 : 2.5 + power * 6.5;
     const newVel = new THREE.Vector3(
       dirX * total + p.vel.x * 0.16,
       vy,
@@ -442,8 +554,19 @@ export class Game {
     );
     const spin = new THREE.Vector3(dirZ * topSpin, spinY, -dirX * topSpin);
     ball.kick(newVel, spin);
-    ball.kickLock = 0.32;
+    ball.kickLock = isPass ? 0.26 : 0.32;
     ball.lastKicker = p; ball.lastToucher = p; ball.lastTouchTeam = p.team;
+
+    const stats = this.aiStats;
+    if (stats) {
+      if (isPass) {
+        if (p.isUser) stats.userPasses++;
+        else stats.passes++;
+        stats.passLog.push({ from: p.name, team: p.team, to: p.kickPassTo || '', time: Math.round(this.elapsed * 10) / 10 });
+        if (stats.passLog.length > 80) stats.passLog.shift();
+      } else if (!isHeader && p.kickKind === 'clear' && !p.isUser) stats.clears++;
+      else if (!isHeader && p.kickKind === 'shoot' && !p.isUser) stats.shots++;
+    }
 
     const cx = hit.px, cz = hit.pz;
     if (isHeader) {
@@ -451,11 +574,11 @@ export class Game {
       this.shake = Math.max(this.shake, 0.08 + power * 0.07);
       this.events.onKick?.(p, 'header', power);
     } else {
-      this.particles.emitGrass(ball.pos.x, ball.pos.z, 14 + power * 20, dirX, dirZ, 0.6 + power * 0.7);
+      this.particles.emitGrass(ball.pos.x, ball.pos.z, (isPass ? 7 : 14) + power * (isPass ? 9 : 20), dirX, dirZ, 0.6 + power * 0.7);
       this.particles.emitDust(cx, 0.12, cz, 4 + power * 7, dirX, dirZ, 0.5 + power * 0.5, [0.55, 0.52, 0.44]);
-      this.particles.emitSparks(cx, 0.22, cz, 3 + Math.round(power * 6), SPARK_WARM, 0.6 + power * 0.6);
-      this.shake = Math.max(this.shake, 0.05 + power * 0.10);
-      this.events.onKick?.(p, 'kick', power);
+      if (!isPass) this.particles.emitSparks(cx, 0.22, cz, 3 + Math.round(power * 6), SPARK_WARM, 0.6 + power * 0.6);
+      this.shake = Math.max(this.shake, (isPass ? 0.025 : 0.05) + power * (isPass ? 0.05 : 0.10));
+      this.events.onKick?.(p, isPass ? 'pass' : 'kick', power);
     }
   }
 
@@ -547,10 +670,10 @@ export class Game {
     }
   }
 
-  _handleDribbles() {
+  _handleDribbles(dt = 1 / 120) {
     const ball = this.ball;
     const user = this.user;
-    const userNearBall = Math.hypot(ball.pos.x - user.pos.x, ball.pos.z - user.pos.y) < 1.35;
+    const userNearBall = Math.hypot(ball.pos.x - user.pos.x, ball.pos.z - user.pos.y) < 1.42;
 
     // ---- pick one player to carry the ball with dribbling touches
     let controller = null;
@@ -560,9 +683,14 @@ export class Game {
         if (p.state !== 'idle' && p.state !== 'run') continue;
         if (p.airY > 0.03 || p.isKeeper) continue;
         if (!p.moveActive || p.speed < 0.85) continue;
-        if (!p.isUser && p.ai && (p.ai.intent === 'shoot' || p.ai.intent === 'pass')) continue;
-        // Home AI never takes the ball away from the user's feet.
-        if (p.team === 0 && !p.isUser && userNearBall) continue;
+        if (!p.isUser && p.ai && (p.ai.intent === 'shoot' || p.ai.intent === 'pass' || p.ai.intent === 'clear')) continue;
+        if (!p.isUser) {
+          const attack = TEAMS[p.team].attackDir;
+          // AI ball carriers only push the ball upfield, never toward their own line.
+          if (p.moveDir.x * attack < 0.05) continue;
+          // Home AI never takes the ball away from the user's feet.
+          if (p.team === 0 && userNearBall) continue;
+        }
         const d = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.y);
         // A player who just had the ball keeps a short claim while turning.
         const reach = (p.dribbleHold || 0) > 0 ? DRIBBLE_RETAIN_RADIUS : DRIBBLE_RADIUS;
@@ -576,14 +704,34 @@ export class Game {
     if (controller) {
       const p = controller;
       p.dribbleHold = 0.32;
-      const dx = ball.pos.x - p.pos.x, dz = ball.pos.z - p.pos.y;
-      const dist = Math.hypot(dx, dz);
+      let dx = ball.pos.x - p.pos.x, dz = ball.pos.z - p.pos.y;
+      let dist = Math.hypot(dx, dz);
+
+      // Soft magnet: while the stick is held the ball stays in a tight orbit just
+      // ahead of the feet and turns with the player, even through sharp cuts and
+      // reversals. It stops once the stick is released, so the ball rolls on.
+      if (dist > DRIBBLE_ORBIT_RADIUS) {
+        const nx = dx / dist, nz = dz / dist;
+        const pull = Math.min(1, 18 * dt);
+        const nd = dist - (dist - DRIBBLE_ORBIT_RADIUS) * pull;
+        ball.pos.x = p.pos.x + nx * nd;
+        ball.pos.z = p.pos.y + nz * nd;
+        const vOut = ball.vel.x * nx + ball.vel.z * nz;
+        if (vOut > 0) {
+          const damp = Math.min(1, 10 * dt);
+          ball.vel.x -= nx * vOut * damp;
+          ball.vel.z -= nz * vOut * damp;
+        }
+        dx = ball.pos.x - p.pos.x; dz = ball.pos.z - p.pos.y; dist = nd;
+      }
+
       // On a sharp turn (or if the ball slips away), touch at once so the ball
       // changes direction with the player instead of running off.
       const turnDot = p.moveDir.x * (p.dribbleDirX || 0) + p.moveDir.y * (p.dribbleDirZ || 0);
       const sharpTurn = turnDot < 0.72;
       p.dribbleDirX = p.moveDir.x; p.dribbleDirZ = p.moveDir.y;
-      if (sharpTurn || (dist > 1.15 && (p.dribbleCooldown || 0) > 0.06)) p.dribbleCooldown = 0;
+      if (sharpTurn || (dist > 1.02 && (p.dribbleCooldown || 0) > 0.06)) p.dribbleCooldown = 0;
+
       const minD = 0.585;
       if (dist < minD) {
         // keep the ball just outside the legs
@@ -591,30 +739,43 @@ export class Game {
         if (dist > 1e-4) { nx = dx / dist; nz = dz / dist; } else { nx = p.moveDir.x; nz = p.moveDir.y; }
         const overlap = minD - dist;
         ball.pos.x += nx * overlap; ball.pos.z += nz * overlap;
+        dx = ball.pos.x - p.pos.x; dz = ball.pos.z - p.pos.y; dist = minD;
       }
+
       if ((p.dribbleCooldown || 0) <= 0) {
         const speed = p.speed;
         const dirX = p.moveDir.x, dirZ = p.moveDir.y;
         // alternate feet: tap the ball a little to the left and right of the run line
         p.dribbleSide = -(p.dribbleSide || 1);
-        const lead = clamp(0.62 + speed * 0.022, 0.62, 0.82);
-        const side = 0.17 * p.dribbleSide;
+        const lead = clamp(DRIBBLE_LEAD_MIN + speed * 0.018, DRIBBLE_LEAD_MIN, DRIBBLE_LEAD_MAX);
+        const side = 0.12 * p.dribbleSide;
         const tx = p.pos.x + dirX * lead + (-dirZ) * side;
         const tz = p.pos.y + dirZ * lead + (dirX) * side;
         // steer the ball gently toward that spot ahead of the feet
-        let cx = (tx - ball.pos.x) * 5.2, cz = (tz - ball.pos.z) * 5.2;
+        let cx = (tx - ball.pos.x) * 6.4, cz = (tz - ball.pos.z) * 6.4;
         const cl = Math.hypot(cx, cz);
-        const maxCorr = dist > 1.0 ? 3.0 : 2.2;
+        const maxCorr = dist > 0.96 ? 4.2 : 2.4;
         if (cl > maxCorr) { cx *= maxCorr / cl; cz *= maxCorr / cl; }
         // small toe touch: forward with the run plus a light side nudge
-        const push = 0.30 + speed * 0.015;
-        const nudge = 0.35 * p.dribbleSide;
+        const push = 0.22 + speed * 0.010;
+        const nudge = 0.26 * p.dribbleSide;
         ball.vel.x = p.vel.x + dirX * push + (-dirZ) * nudge + cx;
         ball.vel.z = p.vel.y + dirZ * push + (dirX) * nudge + cz;
         if (ball.pos.y <= R + 0.035) ball.vel.y = 0;
         ball.omega.x = ball.vel.z / R;
         ball.omega.z = -ball.vel.x / R;
-        p.dribbleCooldown = 0.155;
+        p.dribbleCooldown = 0.12;
+
+        // Safety net: an AI touch must always keep the ball moving upfield.
+        if (!p.isUser) {
+          const attack = TEAMS[p.team].attackDir;
+          const minFwd = Math.abs(p.vel.x) * 0.22 + 1.0;
+          const vFwd = ball.vel.x * attack;
+          if (vFwd < minFwd) {
+            ball.vel.x += (minFwd - vFwd) * attack;
+            if (this.aiStats) this.aiStats.safetyAdjusts++;
+          }
+        }
         ball.lastToucher = p; ball.lastTouchTeam = p.team;
       }
     }
@@ -626,6 +787,16 @@ export class Game {
       const st = p.state;
       if (st !== 'idle' && st !== 'run') continue;
       if (p.team === 0 && !p.isUser && userNearBall) continue; // teammates leave the user's ball alone
+      if (!p.isUser) {
+        if (p.ai && (p.ai.intent === 'shoot' || p.ai.intent === 'pass' || p.ai.intent === 'clear')) continue;
+        const attack = TEAMS[p.team].attackDir;
+        const ownGoalX = -attack * FIELD.HALF_X;
+        const inOwnThird = (p.pos.x - ownGoalX) * attack < (FIELD.HALF_X * 2 / 3);
+        // AI bodies never knock the ball toward their own goal line, and a
+        // defender backpedalling toward its own goal does not bump the ball.
+        if (inOwnThird) continue;
+        if (p.moveDir.x * attack < 0.05) continue;
+      }
       const dx = ball.pos.x - p.pos.x, dz = ball.pos.z - p.pos.y;
       const dist = Math.hypot(dx, dz);
       const minD = 0.585;
@@ -679,6 +850,7 @@ export class Game {
         if (d < bd) { bd = d; scorer = p; }
       }
     }
+    if (ownGoal && this.aiStats) this.aiStats.ownGoals++;
     this.scores[team] += 1;
     this.goalTeam = team;
     this.goalScorer = scorer;
@@ -690,17 +862,17 @@ export class Game {
     this.camSnap = true;
     this.postfx.resetHistory();
 
-    // celebration target: a corner in the attacking half
-    let tx = attack * 15.8;
-    let tz = scorer.pos.y >= 0 ? 9.7 : -9.7;
-    if (Math.hypot(scorer.pos.x - tx, scorer.pos.y - tz) < 3.2) tz = -tz;
+    // celebration target: a corner flag area in the attacking half
+    let tx = attack * FIELD.HALF_X * 0.78;
+    let tz = scorer.pos.y >= 0 ? FIELD.HALF_Z * 0.70 : -FIELD.HALF_Z * 0.70;
+    if (Math.hypot(scorer.pos.x - tx, scorer.pos.y - tz) < 5.0) tz = -tz;
     scorer.startCelebrate(tx, tz);
     const mates = outfield.filter((p) => p !== scorer);
     let k = 0;
     for (const m of mates) {
       k++;
-      const ox = tx - attack * (1.15 + 0.35 * k);
-      const oz = clamp(tz + (k % 2 === 0 ? 1 : -1) * (1.55), -11.3, 11.3);
+      const ox = clamp(tx - attack * (1.15 + 0.38 * k), -FIELD.PLAYER_WALL_X + 1, FIELD.PLAYER_WALL_X - 1);
+      const oz = clamp(tz + (k % 2 === 0 ? 1 : -1) * (1.45 + (k % 5) * 0.55), -FIELD.HALF_Z + 3.0, FIELD.HALF_Z - 3.0);
       m.startCelebrate(ox, oz);
     }
     // camera angle begins ahead of the scorer's run
@@ -710,13 +882,13 @@ export class Game {
     // opening celebration burst
     const colourSet = team === 0 ? CONFETTI_HOME : CONFETTI_AWAY;
     this.particles.emitConfetti(scorer.pos.x, 1.2, scorer.pos.y, 95, 1.15, colourSet);
-    this.particles.emitConfetti(attack * 14.5, 0.9, 4.5, 45, 1.0, colourSet);
-    this.particles.emitConfetti(attack * 14.5, 0.9, -4.5, 45, 1.0, colourSet);
-    this.particles.emitConfetti(0, 5.6, 12.8, 50, 0.75, colourSet);
-    this.particles.emitConfetti(0, 5.6, -12.8, 50, 0.75, colourSet);
+    this.particles.emitConfetti(attack * FIELD.HALF_X * 0.72, 0.9, FIELD.HALF_Z * 0.14, 45, 1.0, colourSet);
+    this.particles.emitConfetti(attack * FIELD.HALF_X * 0.72, 0.9, -FIELD.HALF_Z * 0.14, 45, 1.0, colourSet);
+    this.particles.emitConfetti(0, 5.6, FIELD.HALF_Z * 0.38, 50, 0.75, colourSet);
+    this.particles.emitConfetti(0, 5.6, -FIELD.HALF_Z * 0.38, 50, 0.75, colourSet);
     this.particles.emitCrowdSparkles(110, team === 0 ? [[0.5, 1.0, 0.92], [1, 1, 1], [1.0, 0.82, 0.55]] : [[1.0, 0.58, 0.62], [1, 1, 1], [1.0, 0.86, 0.5]]);
     this.particles.emitGrass(scorer.pos.x, scorer.pos.y, 26, 0, 0, 0.75);
-    this.particles.emitSparks(attack * 20, 1.0, 0, 24, SPARK_WARM, 1.15);
+    this.particles.emitSparks(attack * FIELD.HALF_X * 0.94, 1.0, 0, 24, SPARK_WARM, 1.15);
     this.shake = Math.max(this.shake, 0.22);
 
     this.events.onGoal?.({
@@ -807,12 +979,12 @@ export class Game {
     const s = this.goalScorer;
     const r = Math.random;
     const kinds = [
-      () => this.particles.emitConfetti((r() - 0.5) * 20, 5.2, (r() > 0.5 ? 1 : -1) * 12.9, 34, 0.85, colourSet),
+      () => this.particles.emitConfetti((r() - 0.5) * FIELD.HALF_X * 0.95, 5.2, (r() > 0.5 ? 1 : -1) * FIELD.HALF_Z * 0.38, 34, 0.85, colourSet),
       () => this.particles.emitConfetti(s.pos.x + (r() - 0.5) * 4, 1.0, s.pos.y + (r() - 0.5) * 4, 42, 1.0, colourSet),
-      () => this.particles.emitConfetti(attack * (12 + r() * 6), 1.2, (r() - 0.5) * 14, 36, 0.95, colourSet),
+      () => this.particles.emitConfetti(attack * FIELD.HALF_X * (0.56 + r() * 0.24), 1.2, (r() - 0.5) * FIELD.HALF_Z * 0.42, 36, 0.95, colourSet),
       () => this.particles.emitCrowdSparkles(28, this.goalTeam === 0 ? [[0.5, 1.0, 0.92], [1, 1, 1], [1.0, 0.82, 0.55]] : [[1.0, 0.58, 0.62], [1, 1, 1], [1.0, 0.86, 0.5]]),
       () => this.particles.emitGrass(s.pos.x + (r() - 0.5) * 1.6, s.pos.y + (r() - 0.5) * 1.6, 12, r() - 0.5, r() - 0.5, 0.55),
-      () => this.particles.emitSparks(attack * (13 + r() * 5), 2.2 + r() * 2.5, (r() - 0.5) * 8, 16, SPARK_WARM, 1.0),
+      () => this.particles.emitSparks(attack * FIELD.HALF_X * (0.6 + r() * 0.2), 2.2 + r() * 2.5, (r() - 0.5) * FIELD.HALF_Z * 0.24, 16, SPARK_WARM, 1.0),
     ];
     kinds[this.nextBurst % kinds.length]();
   }
@@ -822,14 +994,14 @@ export class Game {
     let px, py, pz, lx, ly, lz, fov, damp;
     if (this.phase === 'menu' || this.phase === 'ended') {
       const a = this.realTime * 0.055 + 0.7;
-      px = Math.cos(a) * 27.5; py = 11.2; pz = Math.sin(a) * 27.5;
+      px = Math.cos(a) * 47; py = 17.5; pz = Math.sin(a) * 47;
       lx = 0; ly = 1.2; lz = 0; fov = 42; damp = 2.2;
     } else if (this.phase === 'goal' && this.goalScorer) {
       const s = this.goalScorer;
       const a = this.goalCamAngle + this.goalTime * 0.42;
-      const radius = 4.6 + Math.min(1.4, this.goalTime * 0.35);
-      px = clamp(s.pos.x + Math.cos(a) * radius, -23.5, 23.5);
-      pz = clamp(s.pos.y + Math.sin(a) * radius, -13.4, 13.4);
+      const radius = 5.0 + Math.min(1.4, this.goalTime * 0.35);
+      px = clamp(s.pos.x + Math.cos(a) * radius, -FIELD.BALL_WALL_X, FIELD.BALL_WALL_X);
+      pz = clamp(s.pos.y + Math.sin(a) * radius, -FIELD.PLAYER_WALL_Z + 0.3, FIELD.PLAYER_WALL_Z - 0.3);
       py = 2.15 + Math.sin(this.goalTime * 1.3) * 0.14 + Math.min(1.1, this.goalTime * 0.28);
       lx = s.pos.x; ly = 0.95 + s.airY * 0.4; lz = s.pos.y;
       fov = 44; damp = 6.5;
@@ -841,22 +1013,24 @@ export class Game {
       const u = this.user, b = this.ball;
       const aspect = cam.aspect || 1.6;
       const portrait = aspect < 0.82;
-      const back = portrait ? 12.6 : 11.3;
-      const height = portrait ? 9.8 : 7.5;
-      const lead = 1.25;
+      const wide = !portrait && aspect >= 1.85; // phone held sideways: wider view of the pitch
+      const back = portrait ? 13.5 : wide ? 15.2 : 11.6;
+      const height = portrait ? 10.6 : wide ? 10.4 : 7.7;
+      const lead = wide ? 1.7 : 1.3;
       // A small bounded ball bias keeps the framing lively without moving the
       // player off centre. Lateral (z) follows the player exactly.
-      const biasX = clamp((b.pos.x - u.pos.x) * 0.22, -1.1, 1.1);
+      const biasX = clamp((b.pos.x - u.pos.x) * 0.22, -1.3, 1.3);
       const anchorX = clamp(u.pos.x + biasX, -FIELD.PLAYER_WALL_X, FIELD.PLAYER_WALL_X);
       const anchorZ = clamp(u.pos.y, -FIELD.PLAYER_WALL_Z, FIELD.PLAYER_WALL_Z);
-      // Camera stays in front of the end stand and inside the side stands.
-      px = clamp(anchorX - back, -25.35, 23.5);
+      // Camera stays in front of the end stands and inside the side stands.
+      const camMinX = -(FIELD.GRASS_HALF_X + 0.7), camMaxX = FIELD.GRASS_HALF_X + 0.7;
+      px = clamp(anchorX - back, camMinX, camMaxX);
       py = height;
       pz = anchorZ;
       lx = clamp(anchorX + lead, -FIELD.PLAYER_WALL_X - 0.4, FIELD.PLAYER_WALL_X + 0.4);
       ly = 0.85;
       lz = anchorZ;
-      fov = portrait ? 62 : 49;
+      fov = portrait ? 62 : wide ? 56 : 49;
       damp = 11.0;
       if (this.phase === 'kickoff') damp = 4.0;
     }

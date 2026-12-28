@@ -107,7 +107,8 @@ function buildNormalFromHeights(heights, w, h, strength, wrap = false) {
 
 // ---------------------------------------------------------------- pitch
 export function makePitchTextures(maxAniso = 8) {
-  const W = 2048, H = 1246;
+  // Match the grass mesh aspect (115 m x 74.4 m) so markings keep true proportions.
+  const W = 2048, H = Math.round(2048 * (FIELD.GRASS_HALF_Z * 2) / (FIELD.GRASS_HALF_X * 2));
   const rng = mulberry32(1337);
   const cv = makeCanvas(W, H);
   const ctx = cv.getContext('2d');
@@ -118,7 +119,7 @@ export function makePitchTextures(maxAniso = 8) {
   const mx = (m) => m * sx;
 
   // mowing stripes: alternating bands 5m wide, with subtle cross shimmer
-  const bands = 10;
+  const bands = 14;
   const bw = W / bands;
   for (let i = 0; i < bands; i++) {
     const g = ctx.createLinearGradient(i * bw, 0, (i + 1) * bw, 0);
@@ -137,7 +138,7 @@ export function makePitchTextures(maxAniso = 8) {
   const nimg = nctx.createImageData(nw, nh);
   for (let y = 0; y < nh; y++) {
     for (let x = 0; x < nw; x++) {
-      const n = fbm(x * 0.055, y * 0.055, 5, 11);
+      const n = fbm(x * 0.06, y * 0.06, 5, 11);
       const n2 = fbm(x * 0.16, y * 0.16, 3, 41);
       const i = (y * nw + x) * 4;
       const v = n * 0.7 + n2 * 0.3;
@@ -168,11 +169,11 @@ export function makePitchTextures(maxAniso = 8) {
     ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   };
-  wear(0, 0, 6.2, 6.2, 0.2);
-  wear(19.2, 0, 3.4, 5.2, 0.42);
-  wear(-19.2, 0, 3.4, 5.2, 0.42);
-  wear(14.2, 0, 2.4, 2.4, 0.22);
-  wear(-14.2, 0, 2.4, 2.4, 0.22);
+  wear(0, 0, 11.5, 11.5, 0.2);
+  wear(FIELD.HALF_X - 3.8, 0, 5.6, 9.0, 0.42);
+  wear(-(FIELD.HALF_X - 3.8), 0, 5.6, 9.0, 0.42);
+  wear(FIELD.HALF_X - FIELD.PENALTY_SPOT, 0, 3.6, 3.6, 0.22);
+  wear(-(FIELD.HALF_X - FIELD.PENALTY_SPOT), 0, 3.6, 3.6, 0.22);
 
   // grass blades / fibres
   const palette = ['#4aa049', '#3e9140', '#69ad4c', '#18541f', '#236a2a', '#8fb64f', '#2c7b34'];
@@ -194,10 +195,10 @@ export function makePitchTextures(maxAniso = 8) {
   ctx.globalAlpha = 0.13;
   ctx.strokeStyle = '#f2fff8'; ctx.fillStyle = '#f2fff8';
   ctx.lineWidth = mx(0.35);
-  ctx.beginPath(); ctx.arc(0, 0, mx(3.1), 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, mx(5.8), 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? mx(2.4) : mx(1.0);
+    const r = i % 2 === 0 ? mx(4.4) : mx(1.8);
     const a = -Math.PI / 2 + i * Math.PI / 5;
     if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
   }
@@ -226,27 +227,34 @@ export function makePitchTextures(maxAniso = 8) {
   rect(-HX, -HZ, HX, HZ, 0.14);
   // halfway line
   line(0, -HZ, 0, HZ, 0.12);
-  // centre circle + spot
-  circle(0, 0, 4.2, 0.12);
-  ctx.beginPath(); ctx.ellipse(px(0), py(0), mx(0.22), mx(0.22) * (sy / sx), 0, 0, Math.PI * 2); ctx.fill();
-  // boxes and spots at both ends
+  // centre circle + spot (9.15 m radius)
+  circle(0, 0, FIELD.CENTRE_R, 0.12);
+  ctx.beginPath(); ctx.ellipse(px(0), py(0), mx(0.24), mx(0.24) * (sy / sx), 0, 0, Math.PI * 2); ctx.fill();
+  // full-size penalty areas, goal areas, penalty spots and arcs at both ends
+  const boxFront = HX - FIELD.PENALTY_DEPTH;
+  const arcHalf = Math.acos((HX - FIELD.PENALTY_DEPTH - (HX - FIELD.PENALTY_SPOT)) / FIELD.CENTRE_R);
   for (const s of [-1, 1]) {
-    rect(s * 9, -8, s * HX, 8, 0.12);
-    rect(s * 16, -4.5, s * HX, 4.5, 0.12);
+    rect(s * boxFront, -FIELD.PENALTY_HALF_Z, s * HX, FIELD.PENALTY_HALF_Z, 0.12);
+    rect(s * (HX - FIELD.GOAL_AREA_DEPTH), -FIELD.GOAL_AREA_HALF_Z, s * HX, FIELD.GOAL_AREA_HALF_Z, 0.12);
+    const spotX = s * (HX - FIELD.PENALTY_SPOT);
     ctx.beginPath();
-    ctx.ellipse(px(s * 14), py(0), mx(0.2), mx(0.2) * (sy / sx), 0, 0, Math.PI * 2);
+    ctx.ellipse(px(spotX), py(0), mx(0.22), mx(0.22) * (sy / sx), 0, 0, Math.PI * 2);
     ctx.fill();
+    // penalty arc: the part of the 9.15 m circle outside the penalty area
+    const arc0 = s > 0 ? Math.PI - arcHalf : -arcHalf;
+    const arc1 = s > 0 ? Math.PI + arcHalf : arcHalf;
+    ctx.beginPath();
+    ctx.ellipse(px(spotX), py(0), FIELD.CENTRE_R * sx, FIELD.CENTRE_R * sy, 0, arc0, arc1);
+    ctx.stroke();
   }
-  // corner arcs
-  const cr = 0.85;
+  // corner arcs (1 m)
+  const cr = FIELD.CORNER_R;
   for (const sxg of [-1, 1]) for (const szg of [-1, 1]) {
-    const a0 = sxg > 0 ? Math.PI : 0;
-    const a1 = sxg > 0 ? Math.PI * 1.5 : Math.PI * 0.5;
-    if (sxg > 0) {
-      ctx.beginPath(); ctx.ellipse(px(HX), py(szg * HZ), cr * sx, cr * sy, 0, szg > 0 ? Math.PI * 0.5 : Math.PI * 1.5, szg > 0 ? Math.PI : Math.PI * 2); ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.ellipse(px(-HX), py(szg * HZ), cr * sx, cr * sy, 0, szg > 0 ? 0 : Math.PI, szg > 0 ? Math.PI * 0.5 : Math.PI * 1.5); ctx.stroke();
-    }
+    const start = sxg > 0 ? Math.PI : (szg > 0 ? Math.PI * 1.5 : 0);
+    const end = sxg > 0 ? start + szg * Math.PI * 0.5 : start + Math.PI * 0.5;
+    ctx.beginPath();
+    ctx.ellipse(px(sxg * HX), py(szg * HZ), cr * sx, cr * sy, 0, start, end);
+    ctx.stroke();
   }
   // a few grass strokes over the paint so the lines look dyed into the turf
   ctx.save();
@@ -265,7 +273,7 @@ export function makePitchTextures(maxAniso = 8) {
   const albedo = canvasTexture(soft, { srgb: true, aniso: maxAniso });
 
   // ---- matching normal + roughness maps ----
-  const W2 = 1024, H2 = 623;
+  const W2 = 1024, H2 = Math.round(1024 * H / W);
   const low = makeCanvas(W2, H2), lctx = low.getContext('2d');
   lctx.drawImage(soft, 0, 0, W2, H2);
   const lumData = lctx.getImageData(0, 0, W2, H2).data;
@@ -475,7 +483,7 @@ export function makeAdTexture() {
     { t: 'FLARE FC', c: '#1ff0d6', bg: 'rgba(10,58,66,0.9)' },
     { t: 'NIGHT LEAGUE', c: '#ffffff', bg: 'rgba(120,20,44,0.9)' },
     { t: 'VOLT ENERGY', c: '#ffd166', bg: 'rgba(44,32,8,0.9)' },
-    { t: 'KICK IT • 3V3', c: '#ff8a4c', bg: 'rgba(14,32,64,0.9)' },
+    { t: 'KICK IT • 11V11', c: '#ff8a4c', bg: 'rgba(14,32,64,0.9)' },
   ];
   const pw = W / panels.length;
   panels.forEach((p, i) => {

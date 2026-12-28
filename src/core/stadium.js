@@ -19,11 +19,13 @@ function basisMesh(geo, mat, xAxis, yAxis, center) {
 function buildDeckPair(scene, opts) {
   const { type, side, crowdMat, concreteMat } = opts;
   const group = new THREE.Group();
-  const width = 52;
+  let width;
   let xAxis, yAxis, inner, outer, center;
   if (type === 'long') {
-    const zIn = side * 15.35, zOut = side * 22.2;
-    const yIn = 1.12, yOut = 8.35;
+    width = FIELD.STAND_LONG_HALF_X * 2;
+    const zIn = side * FIELD.STAND_Z_FRONT, zOut = side * FIELD.STAND_Z_BACK;
+    const yIn = FIELD.STAND_Y_IN, yOut = FIELD.STAND_Y_OUT + 0.05;
+    const depth = Math.abs(zOut - zIn);
     inner = new THREE.Vector3(0, yIn, zIn);
     outer = new THREE.Vector3(0, yOut, zOut);
     xAxis = new THREE.Vector3(1, 0, 0);
@@ -31,34 +33,35 @@ function buildDeckPair(scene, opts) {
     center = new THREE.Vector3().addVectors(inner, outer).multiplyScalar(0.5);
     // front wall + back wall
     const front = new THREE.Mesh(new THREE.BoxGeometry(width, yIn, 0.28), concreteMat);
-    front.position.set(0, yIn / 2, side * (15.35 - 0.02));
+    front.position.set(0, yIn / 2, side * (FIELD.STAND_Z_FRONT - 0.02));
     front.castShadow = true; front.receiveShadow = true;
     group.add(front);
     const back = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 2.6, 0.4), concreteMat);
-    back.position.set(0, yOut + 0.45, side * (22.25 + 0.18));
+    back.position.set(0, yOut + 0.45, side * (FIELD.STAND_Z_BACK + 0.18));
     back.castShadow = true;
     group.add(back);
     // side cheeks
     for (const s of [-1, 1]) {
-      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.4, 7.2), concreteMat);
-      cheek.position.set(s * (width / 2 + 0.1), yOut - 1.4, side * (15.6 + 3.4));
-      cheek.rotation.x = side * Math.atan2(yOut - yIn, Math.abs(zOut - zIn));
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.4, depth * 0.96), concreteMat);
+      cheek.position.set(s * (width / 2 + 0.1), yOut - 1.4, side * (FIELD.STAND_Z_FRONT + depth * 0.45));
+      cheek.rotation.x = side * Math.atan2(yOut - yIn, depth);
       group.add(cheek);
     }
   } else {
-    const xIn = side * 26.05, xOut = side * 32.2;
-    const yIn = 1.12, yOut = 8.1;
+    width = FIELD.STAND_END_HALF_Z * 2;
+    const xIn = side * FIELD.STAND_X_FRONT, xOut = side * FIELD.STAND_X_BACK;
+    const yIn = FIELD.STAND_Y_IN, yOut = FIELD.STAND_Y_OUT - 0.2;
     inner = new THREE.Vector3(xIn, yIn, 0);
     outer = new THREE.Vector3(xOut, yOut, 0);
     xAxis = new THREE.Vector3(0, 0, 1); // width runs along Z
     yAxis = new THREE.Vector3(Math.abs(xOut - xIn), yOut - yIn, 0).multiplyScalar(side);
     center = new THREE.Vector3((xIn + xOut) / 2, (yIn + yOut) / 2, 0);
     const front = new THREE.Mesh(new THREE.BoxGeometry(0.28, yIn, width), concreteMat);
-    front.position.set(side * (26.05 - 0.02), yIn / 2, 0);
+    front.position.set(side * (FIELD.STAND_X_FRONT - 0.02), yIn / 2, 0);
     front.castShadow = true; front.receiveShadow = true;
     group.add(front);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.6, width + 0.8), concreteMat);
-    back.position.set(side * (32.25 + 0.18), yOut + 0.45, 0);
+    back.position.set(side * (FIELD.STAND_X_BACK + 0.18), yOut + 0.45, 0);
     back.castShadow = true;
     group.add(back);
   }
@@ -78,7 +81,7 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
 
   // dark wet asphalt / perimeter ground far below and around the stadium
   const outerMat = new THREE.MeshStandardMaterial({ color: 0x060b15, roughness: 0.32, metalness: 0.35, envMapIntensity: 0.7 });
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(170, 150), outerMat);
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(210, 170), outerMat);
   outer.rotation.x = -Math.PI / 2;
   outer.position.y = -0.06;
   outer.receiveShadow = false;
@@ -121,7 +124,7 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
     m.rotation.y = yaw;
     stadium.add(m);
   };
-  const bLen = 45.9, bH = 0.86, bY = 0.5;
+  const bLen = FIELD.BOARD_X * 2, bH = 0.86, bY = 0.5;
   for (const s of [-1, 1]) {
     // housing just outside the playing enclosure
     const box = new THREE.Mesh(new THREE.BoxGeometry(bLen + 0.16, bH + 0.1, 0.16), housingMat);
@@ -130,10 +133,11 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
     stadium.add(box);
     addBoardPlane(bLen, bH, new THREE.Vector3(0, bY, s * (FIELD.BOARD_Z - 0.012)), s > 0 ? Math.PI : 0, bLen / 15.3);
   }
-  const eLen = FIELD.BOARD_Z - 3.1 - 0.15;
+  const endGap = FIELD.GOAL_HALF_Z + 0.22;
+  const eLen = FIELD.BOARD_Z - endGap - 0.15;
   for (const s of [-1, 1]) {
     for (const zs of [-1, 1]) {
-      const zc = zs * (3.1 + eLen / 2);
+      const zc = zs * (endGap + eLen / 2);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.16, bH + 0.1, eLen + 0.16), housingMat);
       box.position.set(s * (FIELD.BOARD_X + 0.07), bY, zc);
       box.receiveShadow = true;
@@ -257,9 +261,9 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
 
   // ------------------------------------------------------------------ stands
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x0e1626, roughness: 0.82, metalness: 0.12, envMapIntensity: 0.3 });
-  const crowdAlbedo = textures.crowd.albedo.clone(); crowdAlbedo.repeat.set(8, 2.35); crowdAlbedo.needsUpdate = true;
-  const crowdNormal = textures.crowd.normalMap.clone(); crowdNormal.repeat.set(8, 2.35); crowdNormal.needsUpdate = true;
-  const crowdRough = textures.crowd.roughnessMap.clone(); crowdRough.repeat.set(8, 2.35); crowdRough.needsUpdate = true;
+  const crowdAlbedo = textures.crowd.albedo.clone(); crowdAlbedo.repeat.set(10, 2.35); crowdAlbedo.needsUpdate = true;
+  const crowdNormal = textures.crowd.normalMap.clone(); crowdNormal.repeat.set(10, 2.35); crowdNormal.needsUpdate = true;
+  const crowdRough = textures.crowd.roughnessMap.clone(); crowdRough.repeat.set(10, 2.35); crowdRough.needsUpdate = true;
   const crowdMat = new THREE.MeshStandardMaterial({
     map: crowdAlbedo, normalMap: crowdNormal, normalScale: new THREE.Vector2(1.1, 100 / 100), roughnessMap: crowdRough,
     roughness: 1.0, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide,
@@ -285,29 +289,33 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
     new THREE.Color(0.95, 0.78, 0.63), new THREE.Color(0.86, 0.65, 0.48), new THREE.Color(0.72, 0.48, 0.32),
     new THREE.Color(0.54, 0.34, 0.22), new THREE.Color(0.37, 0.23, 0.15), new THREE.Color(0.97, 0.84, 0.72),
   ];
-  // long sides: 5 front rows, fans every ~0.78m
+  // long sides: 4 front rows of instanced fans, spread along the full touchline
+  const longHalf = FIELD.STAND_LONG_HALF_X - 1.0, longDepth = FIELD.STAND_Z_BACK - FIELD.STAND_Z_FRONT;
   for (const side of [-1, 1]) {
-    const zIn = side * 15.35, zOut = side * 22.2, yIn = 1.12, yOut = 8.35;
-    for (let r = 0; r < 5; r++) {
+    const zIn = side * FIELD.STAND_Z_FRONT, zOut = side * FIELD.STAND_Z_BACK;
+    const yIn = FIELD.STAND_Y_IN, yOut = FIELD.STAND_Y_OUT;
+    for (let r = 0; r < 4; r++) {
       const v = (r + 0.55) / 9.5;
       const z = zIn + (zOut - zIn) * v;
       const y = yIn + (yOut - yIn) * v;
-      for (let x = -25.2; x <= 25.2; x += 0.79) {
+      for (let x = -longHalf; x <= longHalf; x += 0.92) {
         // leave aisles clear
-        if (Math.abs(Math.abs(x) % 10 - 0.2) < 0.55) continue;
-        pushFan(x + (rng() - 0.5) * 0.22, y, z + (rng() - 0.5) * 0.2, (rng() * shirtPalette.length) | 0);
+        if (Math.abs(Math.abs(x) % 15 - 0.2) < 0.65) continue;
+        pushFan(x + (rng() - 0.5) * 0.24, y, z + (rng() - 0.5) * 0.2, (rng() * shirtPalette.length) | 0);
       }
     }
   }
-  // end sides: 5 front rows
+  // end sides: 4 front rows behind the goals
+  const endHalf = FIELD.STAND_END_HALF_Z - 1.2;
   for (const side of [-1, 1]) {
-    const xIn = side * 26.05, xOut = side * 32.2, yIn = 1.12, yOut = 8.1;
-    for (let r = 0; r < 5; r++) {
+    const xIn = side * FIELD.STAND_X_FRONT, xOut = side * FIELD.STAND_X_BACK;
+    const yIn = FIELD.STAND_Y_IN, yOut = FIELD.STAND_Y_OUT - 0.2;
+    for (let r = 0; r < 4; r++) {
       const v = (r + 0.55) / 9.5;
       const x = xIn + (xOut - xIn) * v;
       const y = yIn + (yOut - yIn) * v;
-      for (let z = -23.8; z <= 23.8; z += 0.82) {
-        if (Math.abs(z) < 2.0) continue; // gap behind goals for sight lines
+      for (let z = -endHalf; z <= endHalf; z += 0.94) {
+        if (Math.abs(z) < 2.2) continue; // gap behind goals for sight lines
         pushFan(x + (rng() - 0.5) * 0.2, y, z + (rng() - 0.5) * 0.22, (rng() * shirtPalette.length) | 0);
       }
     }
@@ -344,13 +352,14 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
 
   // dusty stadium volume in the distance: tall dark back walls with subtle panel lights
   const backWallMat = new THREE.MeshStandardMaterial({ color: 0x081020, roughness: 0.75, metalness: 0.25, emissive: 0x0a1830, emissiveIntensity: 0.5 });
-  for (const x of [-37, 37]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 15, 78), backWallMat);
+  const wallX = FIELD.STAND_X_BACK + 5.25, wallZ = FIELD.STAND_Z_BACK + 6.0;
+  for (const x of [-wallX, wallX]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 15, wallZ * 2), backWallMat);
     m.position.set(x, 7.2, 0);
     stadium.add(m);
   }
-  for (const z of [-28.5, 28.5]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(74, 13.5, 1.5), backWallMat);
+  for (const z of [-wallZ, wallZ]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(wallX * 2, 13.5, 1.5), backWallMat);
     m.position.set(0, 6.2, z);
     stadium.add(m);
   }

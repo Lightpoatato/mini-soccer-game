@@ -25,7 +25,8 @@ const dom = {
   menu: $('#menu'), btnPlay: $('#btn-play'),
   hud: $('#hud'), scoreHome: $('#score-home'), scoreAway: $('#score-away'), timer: $('#timer'), btnPause: $('#btn-pause'),
   touch: $('#touch'), joystick: $('#joystick'), stickZone: $('#stick-zone'), knob: $('#joystick-knob'),
-  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'),
+  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'), btnPass: $('#btn-pass'),
+  rotate: $('#rotate'),
   desktopHint: $('#desktop-hint'),
   pause: $('#pause'), btnResume: $('#btn-resume'), btnRestart: $('#btn-restart'), btnQuit: $('#btn-quit'),
   end: $('#end'), endTitle: $('#end-title'), endScore: $('#end-score'), endSub: $('#end-sub'), btnAgain: $('#btn-again'), btnEndMenu: $('#btn-end-menu'),
@@ -36,6 +37,20 @@ const dom = {
 const isTouch = (navigator.maxTouchPoints > 0) || window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
 if (isTouch) document.body.classList.add('touch');
 else document.body.classList.add('desktop');
+
+// Phones are played sideways. In portrait a full-screen rotate overlay pauses the
+// game and hides the HUD/touch controls; rotating back resumes play.
+let orientationBlocked = false;
+function updateOrientation() {
+  const nowBlocked = isTouch && window.innerHeight > window.innerWidth;
+  const changed = nowBlocked !== orientationBlocked;
+  orientationBlocked = nowBlocked;
+  document.body.classList.toggle('portrait-blocked', orientationBlocked);
+  if (changed && orientationBlocked) releaseControls();
+  if (changed && !orientationBlocked && game) { game.camSnap = true; lastFrame = performance.now() / 1000; simAcc = 0; }
+  return changed;
+}
+updateOrientation();
 
 // ------------------------------------------------------------------ app state
 let renderer, scene, camera, game, postfx, reflection, stadium, particles, lights, sky, floodlights, timeUniform;
@@ -51,6 +66,8 @@ let quality = QUALITY.medium;
 let goalTimer = null, phaseTimer = null, lastHud = {};
 
 const joy = { active: false, id: null, x: 0, y: 0, cx: 0, cy: 0, radius: 52 };
+function updateJoyRadius() { joy.radius = window.innerHeight <= 440 ? 46 : 52; }
+updateJoyRadius();
 const keyInput = { x: 0, y: 0 };
 const keys = new Set();
 let kickPointerId = null;
@@ -124,7 +141,7 @@ async function boot() {
   postfx.build(window.innerWidth, window.innerHeight, pr, quality);
 
   game = new Game({
-    scene, camera, textures, particles, stadium, postfx, sssLight,
+    scene, camera, textures, particles, stadium, postfx, sssLight, qualityName,
     events: {
       onKickoff: () => { hideGoalBanner(); setScore(); showPhaseBanner('KICK OFF', 950); syncHud(); },
       onPlayStart: () => { showPhaseBanner('GO!', 600); },
@@ -173,6 +190,8 @@ function applyQuality(setting) {
 }
 
 function onResize() {
+  const changed = updateOrientation();
+  updateJoyRadius();
   if (!renderer) return;
   const w = window.innerWidth, h = window.innerHeight;
   const pr = Math.min(window.devicePixelRatio || 1, quality.dpr);
@@ -183,6 +202,7 @@ function onResize() {
   postfx.setSize(w, h, pr);
   reflection.setSize(w, h, pr, quality.reflection);
   simAcc = 0;
+  if (game && changed) game.camSnap = true;
 }
 
 // ------------------------------------------------------------------ HUD / overlays
@@ -440,10 +460,11 @@ function bindInput() {
     });
   press(dom.btnSlide, () => { if (game) game.requestSlide(); });
   press(dom.btnJump, () => { if (game) game.requestJump(); });
+  press(dom.btnPass, () => { if (game) game.requestPass(); });
 
   // ---- keyboard
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK']);
+  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK', 'KeyF', 'KeyX']);
   const updateKeys = () => {
     if (joy.active) return;
     let x = 0, y = 0;
@@ -486,6 +507,10 @@ function bindInput() {
       game.requestSlide();
     } else if (e.code === 'KeyE' || e.code === 'KeyJ') {
       game.requestJump();
+    } else if (e.code === 'KeyF' || e.code === 'KeyX') {
+      game.requestPass();
+      dom.btnPass.classList.add('pressed');
+      setTimeout(() => dom.btnPass.classList.remove('pressed'), 160);
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -514,6 +539,8 @@ function frame(nowMs) {
   if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
   if (dt > 0.05) dt = 0.05; // clamp after slow frames / tab switches
 
+  // Portrait on a touch phone: rotate overlay is up; keep the simulation frozen.
+  if (orientationBlocked) return;
   if (paused) return;
 
   // combine inputs: joystick has priority over keyboard

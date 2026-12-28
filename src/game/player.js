@@ -25,6 +25,22 @@ export const STUMBLE_DUR = 0.74;
 const _v3 = new THREE.Vector3();
 const _v3b = new THREE.Vector3();
 
+// Shared rig assets: 22 players reuse the same geometries and team/kit materials,
+// which keeps memory and shader compilation low on phones.
+const GEO_CACHE = new Map();
+const MAT_CACHE = new Map();
+const NUM_MAT_CACHE = new Map();
+function cg(key, make) {
+  let g = GEO_CACHE.get(key);
+  if (!g) { g = make(); GEO_CACHE.set(key, g); }
+  return g;
+}
+function cm(key, make) {
+  let m = MAT_CACHE.get(key);
+  if (!m) { m = make(); MAT_CACHE.set(key, m); }
+  return m;
+}
+
 function wrapAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
@@ -62,6 +78,8 @@ export class Player {
 
     this.kickAim = new THREE.Vector2(1, 0);
     this.kickPower = 0.7;
+    this.kickKind = 'kick'; // 'kick' | 'pass' | 'clear' | 'shoot'
+    this.kickPassTo = null;
     this.kickMoveSpeed = 1.75; // momentum-preserving stride into the ball
     this.kickChargeStart = 0; // reserved for charge UI
     this.kickHit = false;
@@ -112,25 +130,30 @@ export class Player {
     const bootColor = new THREE.Color(opts.boot ?? 0x0e1119).convertSRGBToLinear();
     const hairColor = new THREE.Color(opts.hair ?? 0x1c130e).convertSRGBToLinear();
 
-    const cloth = (color, extra = {}) => new THREE.MeshStandardMaterial({
+    const lowDetail = !!opts.lowDetail;
+    const detailOK = !lowDetail || this.isUser;
+    const cloth = (name, color, extra = {}) => cm(`cloth:${name}:${color.getHexString()}:${extra.roughness || 0.74}`, () => new THREE.MeshStandardMaterial({
       color, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.48,
       normalMap: opts.fabricNormal || null, normalScale: new THREE.Vector2(0.35, 0.35), ...extra,
-    });
+    }));
     this.mats = {
-      skin: new THREE.MeshPhysicalMaterial({
-        color: skinColor, roughness: 0.46, metalness: 0.0, sheen: 0.55, sheenRoughness: 0.55,
-        sheenColor: new THREE.Color(1.0, 0.55, 0.38), clearcoat: 0.08, clearcoatRoughness: 0.55, envMapIntensity: 0.55,
+      skin: cm(`skin:${skinColor.getHexString()}`, () => {
+        const m = new THREE.MeshPhysicalMaterial({
+          color: skinColor, roughness: 0.46, metalness: 0.0, sheen: 0.55, sheenRoughness: 0.55,
+          sheenColor: new THREE.Color(1.0, 0.55, 0.38), clearcoat: 0.08, clearcoatRoughness: 0.55, envMapIntensity: 0.55,
+        });
+        applySubsurface(m, { color: 0xff6e4c, strength: 0.42, uniform: opts.sssLight, key: 'sss-skin-v2' });
+        return m;
       }),
-      shirt: cloth(shirtColor),
-      shirtDark: cloth(shirtDark),
-      shorts: cloth(shortsColor, { roughness: 0.8 }),
-      socks: cloth(socksColor, { roughness: 0.82 }),
-      accent: new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 }),
-      boot: new THREE.MeshStandardMaterial({ color: bootColor, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.8 }),
-      hair: new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.35 }),
-      eye: new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.25 }),
+      shirt: cloth('shirt', shirtColor),
+      shirtDark: cloth('shirtDark', shirtDark),
+      shorts: cloth('shorts', shortsColor, { roughness: 0.8 }),
+      socks: cloth('socks', socksColor, { roughness: 0.82 }),
+      accent: cm(`accent:${accentColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 })),
+      boot: cm(`boot:${bootColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: bootColor, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.8 })),
+      hair: cm(`hair:${hairColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.35 })),
+      eye: cm('eye', () => new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.25 })),
     };
-    applySubsurface(this.mats.skin, { color: 0xff6e4c, strength: 0.42, uniform: opts.sssLight, key: 'sss-skin-v2' });
 
     const add = (parent, geo, mat, x = 0, y = 0, z = 0, cast = true) => {
       const m = new THREE.Mesh(geo, mat);
@@ -151,58 +174,69 @@ export class Player {
     root.add(torsoPivot);
     this.torsoPivot = torsoPivot;
 
-    const torso = add(torsoPivot, new THREE.CapsuleGeometry(0.225, 0.27, 6, 16), this.mats.shirt, 0, 0.30, 0);
+    const torso = add(torsoPivot, cg('CapsuleGeometry(0.225, 0.27, 6, 16)', () => new THREE.CapsuleGeometry(0.225, 0.27, 6, 16)), this.mats.shirt, 0, 0.30, 0);
     torso.scale.set(0.70, 1.0, 1.08);
     // accent chest hoop and side panel
-    const hoop = add(torsoPivot, new THREE.TorusGeometry(0.221, 0.019, 6, 24), this.mats.accent, 0, 0.175, 0, false);
-    hoop.rotation.x = Math.PI / 2; hoop.scale.set(0.705, 1.085, 1.0);
-    const collar = add(torsoPivot, new THREE.TorusGeometry(0.105, 0.024, 6, 18), this.mats.shirtDark, 0, 0.665, 0, false);
-    collar.rotation.x = Math.PI / 2;
+    if (detailOK) {
+      const hoop = add(torsoPivot, cg('TorusGeometry(0.221, 0.019, 6, 24)', () => new THREE.TorusGeometry(0.221, 0.019, 6, 24)), this.mats.accent, 0, 0.175, 0, false);
+      hoop.rotation.x = Math.PI / 2; hoop.scale.set(0.705, 1.085, 1.0);
+      const collar = add(torsoPivot, cg('TorusGeometry(0.105, 0.024, 6, 18)', () => new THREE.TorusGeometry(0.105, 0.024, 6, 18)), this.mats.shirtDark, 0, 0.665, 0, false);
+      collar.rotation.x = Math.PI / 2;
+    }
     // shirt back panel slightly darker (reads as a jersey panel under the number)
     if (opts.number) {
       const numTex = makeNumberTexture(opts.number, opts.numberColor || '#f4f1e6');
-      const numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-      const back = add(torsoPivot, new THREE.PlaneGeometry(0.28, 0.28), numMat, -0.166, 0.345, 0, false);
+      const numKey = `${opts.number}-${opts.numberColor || '#f4f1e6'}`;
+      let numMat = NUM_MAT_CACHE.get(numKey);
+      if (!numMat) {
+        numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+        NUM_MAT_CACHE.set(numKey, numMat);
+      }
+      const back = add(torsoPivot, cg('PlaneGeometry(0.28, 0.28)', () => new THREE.PlaneGeometry(0.28, 0.28)), numMat, -0.166, 0.345, 0, false);
       back.rotation.y = -Math.PI / 2;
       back.userData.noAO = true;
-      const front = add(torsoPivot, new THREE.PlaneGeometry(0.17, 0.17), numMat, 0.163, 0.37, 0, false);
-      front.rotation.y = Math.PI / 2;
-      front.userData.noAO = true;
+      if (detailOK) {
+        const front = add(torsoPivot, cg('PlaneGeometry(0.17, 0.17)', () => new THREE.PlaneGeometry(0.17, 0.17)), numMat, 0.163, 0.37, 0, false);
+        front.rotation.y = Math.PI / 2;
+        front.userData.noAO = true;
+      }
       this.numberMat = numMat;
     }
 
     // ----- head
-    const neck = add(torsoPivot, new THREE.CylinderGeometry(0.058, 0.068, 0.12, 10), this.mats.skin, 0.006, 0.66, 0);
+    if (detailOK) add(torsoPivot, cg('CylinderGeometry(0.058, 0.068, 0.12, 10)', () => new THREE.CylinderGeometry(0.058, 0.068, 0.12, 10)), this.mats.skin, 0.006, 0.66, 0);
     const head = new THREE.Group();
     head.position.set(0.012, 0.795, 0);
     torsoPivot.add(head);
     this.head = head;
-    const skull = add(head, new THREE.SphereGeometry(0.132, 22, 16), this.mats.skin, 0, 0, 0);
+    const skull = add(head, cg('SphereGeometry(0.132, 22, 16)', () => new THREE.SphereGeometry(0.132, 22, 16)), this.mats.skin, 0, 0, 0);
     skull.scale.set(0.95, 1.08, 0.90);
-    const jaw = add(head, new THREE.SphereGeometry(0.092, 14, 10), this.mats.skin, 0.034, -0.07, 0, false);
-    jaw.scale.set(0.95, 0.82, 0.86);
-    add(head, new THREE.SphereGeometry(0.024, 8, 6), this.mats.skin, 0.132, -0.012, 0, false);
-    for (const s of [-1, 1]) {
-      add(head, new THREE.SphereGeometry(0.028, 8, 6), this.mats.skin, 0.0, 0.0, s * 0.118, false);
-      add(head, new THREE.SphereGeometry(0.0135, 8, 6), this.mats.eye, 0.117, 0.022, s * 0.046, false);
-      // eyebrow
-      const brow = add(head, new THREE.BoxGeometry(0.018, 0.012, 0.048), this.mats.hair, 0.122, 0.055, s * 0.047, false);
-      brow.rotation.x = s * -0.15;
+    if (detailOK) {
+      const jaw = add(head, cg('SphereGeometry(0.092, 14, 10)', () => new THREE.SphereGeometry(0.092, 14, 10)), this.mats.skin, 0.034, -0.07, 0, false);
+      jaw.scale.set(0.95, 0.82, 0.86);
+      add(head, cg('SphereGeometry(0.024, 8, 6)', () => new THREE.SphereGeometry(0.024, 8, 6)), this.mats.skin, 0.132, -0.012, 0, false);
+      for (const s of [-1, 1]) {
+        add(head, cg('SphereGeometry(0.028, 8, 6)', () => new THREE.SphereGeometry(0.028, 8, 6)), this.mats.skin, 0.0, 0.0, s * 0.118, false);
+        add(head, cg('SphereGeometry(0.0135, 8, 6)', () => new THREE.SphereGeometry(0.0135, 8, 6)), this.mats.eye, 0.117, 0.022, s * 0.046, false);
+        // eyebrow
+        const brow = add(head, cg('BoxGeometry(0.018, 0.012, 0.048)', () => new THREE.BoxGeometry(0.018, 0.012, 0.048)), this.mats.hair, 0.122, 0.055, s * 0.047, false);
+        brow.rotation.x = s * -0.15;
+      }
     }
     // hair cap (styles vary by scale/offset, plus optional top knot)
-    const hair = add(head, new THREE.SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, 1.5), this.mats.hair, -0.004, 0.018, 0, false);
+    const hair = add(head, cg('SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, 1.5)', () => new THREE.SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, 1.5)), this.mats.hair, -0.004, 0.018, 0, false);
     const hs = opts.hairStyle ?? 0;
     hair.scale.set(0.99, 1.06, 0.94);
     if (hs === 1) {
-      const bun = add(head, new THREE.SphereGeometry(0.05, 10, 8), this.mats.hair, -0.075, 0.125, 0, false);
+      const bun = add(head, cg('SphereGeometry(0.05, 10, 8)', () => new THREE.SphereGeometry(0.05, 10, 8)), this.mats.hair, -0.075, 0.125, 0, false);
       bun.scale.set(1, 0.9, 1);
     } else if (hs === 2) {
       hair.scale.set(1.03, 1.12, 1.0);
-      const backHair = add(head, new THREE.SphereGeometry(0.115, 12, 8), this.mats.hair, -0.055, -0.045, 0, false);
+      const backHair = add(head, cg('SphereGeometry(0.115, 12, 8)', () => new THREE.SphereGeometry(0.115, 12, 8)), this.mats.hair, -0.055, -0.045, 0, false);
       backHair.scale.set(0.85, 0.9, 0.92);
     } else if (hs === 3) {
       // short mohawk strip
-      const strip = add(head, new THREE.BoxGeometry(0.18, 0.055, 0.055), this.mats.accent, -0.01, 0.155, 0, false);
+      const strip = add(head, cg('BoxGeometry(0.18, 0.055, 0.055)', () => new THREE.BoxGeometry(0.18, 0.055, 0.055)), this.mats.accent, -0.01, 0.155, 0, false);
       strip.rotation.x = 0.0;
     }
 
@@ -215,17 +249,19 @@ export class Player {
       const shoulder = new THREE.Group();
       shoulder.position.set(0, 0.53, zs * 0.275);
       torsoPivot.add(shoulder);
-      add(shoulder, new THREE.SphereGeometry(0.088, 12, 9), this.mats.shirt, 0, 0, zs * -0.006);
-      const upper = add(shoulder, new THREE.CapsuleGeometry(0.062, 0.19, 4, 10), this.mats.shirt, 0, -0.125, 0);
+      add(shoulder, cg('SphereGeometry(0.088, 12, 9)', () => new THREE.SphereGeometry(0.088, 12, 9)), this.mats.shirt, 0, 0, zs * -0.006);
+      const upper = add(shoulder, cg('CapsuleGeometry(0.062, 0.19, 4, 10)', () => new THREE.CapsuleGeometry(0.062, 0.19, 4, 10)), this.mats.shirt, 0, -0.125, 0);
       upper.scale.set(0.95, 1, 1);
-      const sleeve = add(shoulder, new THREE.CylinderGeometry(0.073, 0.071, 0.1, 10), this.mats.shirt, 0, -0.105, 0, false);
-      sleeve.scale.set(0.97, 1, 1);
+      if (detailOK) {
+        const sleeve = add(shoulder, cg('CylinderGeometry(0.073, 0.071, 0.1, 10)', () => new THREE.CylinderGeometry(0.073, 0.071, 0.1, 10)), this.mats.shirt, 0, -0.105, 0, false);
+        sleeve.scale.set(0.97, 1, 1);
+      }
       const elbow = new THREE.Group();
       elbow.position.set(0, -0.275, 0);
       shoulder.add(elbow);
-      add(elbow, new THREE.SphereGeometry(0.06, 10, 8), this.mats.skin, 0, 0, 0, false);
-      add(elbow, new THREE.CapsuleGeometry(0.052, 0.165, 4, 9), this.mats.skin, 0, -0.12, 0);
-      add(elbow, new THREE.SphereGeometry(0.06, 10, 8), this.mats.skin, 0.0, -0.245, 0);
+      if (detailOK) add(elbow, cg('SphereGeometry(0.06, 10, 8)', () => new THREE.SphereGeometry(0.06, 10, 8)), this.mats.skin, 0, 0, 0, false);
+      add(elbow, cg('CapsuleGeometry(0.052, 0.165, 4, 9)', () => new THREE.CapsuleGeometry(0.052, 0.165, 4, 9)), this.mats.skin, 0, -0.12, 0);
+      if (detailOK) add(elbow, cg('SphereGeometry(0.06, 10, 8)', () => new THREE.SphereGeometry(0.06, 10, 8)), this.mats.skin, 0.0, -0.245, 0);
       this.shoulders.push(shoulder);
       this.elbows.push(elbow);
     }
@@ -242,23 +278,27 @@ export class Player {
       hip.position.set(0, HIP_Y, zs * 0.115);
       root.add(hip);
       // shorts cuff follows the thigh
-      add(hip, new THREE.CylinderGeometry(0.108, 0.115, 0.21, 12), this.mats.shorts, 0, -0.075, 0);
-      add(hip, new THREE.CapsuleGeometry(0.082, 0.24, 4, 10), this.mats.skin, 0, -0.235, 0);
+      add(hip, cg('CylinderGeometry(0.108, 0.115, 0.21, 12)', () => new THREE.CylinderGeometry(0.108, 0.115, 0.21, 12)), this.mats.shorts, 0, -0.075, 0);
+      add(hip, cg('CapsuleGeometry(0.082, 0.24, 4, 10)', () => new THREE.CapsuleGeometry(0.082, 0.24, 4, 10)), this.mats.skin, 0, -0.235, 0);
       const knee = new THREE.Group();
       knee.position.set(0, -THIGH, 0);
       hip.add(knee);
-      add(knee, new THREE.SphereGeometry(0.078, 10, 8), this.mats.socks, 0, 0.0, 0);
-      add(knee, new THREE.CylinderGeometry(0.072, 0.05, SHIN, 12), this.mats.socks, 0, -SHIN / 2, 0);
-      const band = add(knee, new THREE.TorusGeometry(0.071, 0.012, 6, 14), this.mats.accent, 0, -0.075, 0, false);
-      band.rotation.x = Math.PI / 2;
+      add(knee, cg('SphereGeometry(0.078, 10, 8)', () => new THREE.SphereGeometry(0.078, 10, 8)), this.mats.socks, 0, 0.0, 0);
+      add(knee, cg('CylinderGeometry(0.072, 0.05, SHIN, 12)', () => new THREE.CylinderGeometry(0.072, 0.05, SHIN, 12)), this.mats.socks, 0, -SHIN / 2, 0);
+      if (detailOK) {
+        const band = add(knee, cg('TorusGeometry(0.071, 0.012, 6, 14)', () => new THREE.TorusGeometry(0.071, 0.012, 6, 14)), this.mats.accent, 0, -0.075, 0, false);
+        band.rotation.x = Math.PI / 2;
+      }
       const ankle = new THREE.Group();
       ankle.position.set(0, -SHIN, 0);
       knee.add(ankle);
-      const boot = add(ankle, new THREE.CapsuleGeometry(0.06, 0.15, 4, 10), this.mats.boot, 0.06, -0.035, 0);
+      const boot = add(ankle, cg('CapsuleGeometry(0.06, 0.15, 4, 10)', () => new THREE.CapsuleGeometry(0.06, 0.15, 4, 10)), this.mats.boot, 0.06, -0.035, 0);
       boot.rotation.z = Math.PI / 2;
-      const sole = add(ankle, new THREE.BoxGeometry(0.255, 0.028, 0.105), this.mats.boot, 0.06, -0.093, 0, false); // wait position/geometry mismatch? kept local
-      sole.position.set(0.06, -0.093, 0);
-      add(ankle, new THREE.BoxGeometry(0.075, 0.02, 0.112), this.mats.accent, 0.075, 0.012, 0, false);
+      if (detailOK) {
+        const sole = add(ankle, cg('BoxGeometry(0.255, 0.028, 0.105)', () => new THREE.BoxGeometry(0.255, 0.028, 0.105)), this.mats.boot, 0.06, -0.093, 0, false);
+        sole.position.set(0.06, -0.093, 0);
+        add(ankle, cg('BoxGeometry(0.075, 0.02, 0.112)', () => new THREE.BoxGeometry(0.075, 0.02, 0.112)), this.mats.accent, 0.075, 0.012, 0, false);
+      }
       const marker = new THREE.Object3D();
       marker.position.set(0.055, -0.042, 0);
       ankle.add(marker);
@@ -266,8 +306,8 @@ export class Player {
     }
 
     // ----- scene-level helpers: contact AO blob, selection ring
-    const blobMat = new THREE.MeshBasicMaterial({ map: opts.blobTexture, transparent: true, opacity: 0.56, depthWrite: false, color: 0x000000 });
-    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), blobMat);
+    const blobMat = cm(`blob:${this.team}`, () => new THREE.MeshBasicMaterial({ map: opts.blobTexture, transparent: true, opacity: 0.56, depthWrite: false, color: 0x000000 }));
+    this.blob = new THREE.Mesh(cg('PlaneGeometry(1, 1)', () => new THREE.PlaneGeometry(1, 1)), blobMat);
     this.blob.rotation.x = -Math.PI / 2;
     this.blob.layers.set(1);
     this.blob.renderOrder = 1;
@@ -275,9 +315,9 @@ export class Player {
 
     if (this.isUser) {
       this.ring = new THREE.Group();
-      const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.03, 8, 44), new THREE.MeshBasicMaterial({ color: 0x3dffe7, transparent: true, opacity: 0.9, depthWrite: false }));
+      const r1 = new THREE.Mesh(cg('TorusGeometry(0.48, 0.03, 8, 44)', () => new THREE.TorusGeometry(0.48, 0.03, 8, 44)), new THREE.MeshBasicMaterial({ color: 0x3dffe7, transparent: true, opacity: 0.9, depthWrite: false }));
       r1.rotation.x = -Math.PI / 2;
-      const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.013, 6, 44), new THREE.MeshBasicMaterial({ color: 0xffb066, transparent: true, opacity: 0.55, depthWrite: false }));
+      const r2 = new THREE.Mesh(cg('TorusGeometry(0.61, 0.013, 6, 44)', () => new THREE.TorusGeometry(0.61, 0.013, 6, 44)), new THREE.MeshBasicMaterial({ color: 0xffb066, transparent: true, opacity: 0.55, depthWrite: false }));
       r2.rotation.x = -Math.PI / 2;
       this.ring.add(r1, r2);
       this.ring.position.y = 0.03;
@@ -309,13 +349,15 @@ export class Player {
   }
 
   // ------------------------------------------------------------------ actions
-  startKick(aimX, aimZ, power = null, lunge = null) {
+  startKick(aimX, aimZ, power = null, lunge = null, mode = 'kick') {
     if (!this.canKick) return false;
     let len = Math.hypot(aimX, aimZ);
     if (len < 0.01) { aimX = Math.cos(this.facing); aimZ = Math.sin(this.facing); len = 1; }
     this.kickAim.set(aimX / len, aimZ / len);
     this.facing = Math.atan2(this.kickAim.y, this.kickAim.x);
-    this.kickPower = power == null ? 0.72 : clamp(power, 0.3, 1.0);
+    this.kickKind = mode;
+    if (mode === 'pass') this.kickPower = power == null ? 0.4 : clamp(power, 0.16, 0.62);
+    else this.kickPower = power == null ? 0.72 : clamp(power, 0.3, 1.0);
     // keep running momentum into the swing: a moving player strides through the ball.
     // A caller may ask for a faster stride (lunge) when the ball is rolling away.
     const fwdSpeed = Math.max(0, this.vel.x * this.kickAim.x + this.vel.y * this.kickAim.y);
@@ -397,6 +439,7 @@ export class Player {
     this.kickHit = false; this.slideHitBall = false; this.slideHitOpponents.clear();
     this.jumpHeaderHit = false;
     this.kickCooldown = 0; this.slideCooldown = 0; this.headerCooldown = 0;
+    this.kickKind = 'kick'; this.kickPassTo = null;
     this.touchCooldown = 0; this.dribbleCooldown = 0; this.dribbleHold = 0; this.dribbleSide = 1; this.dribbleActive = false;
     this.dribbleDirX = 1; this.dribbleDirZ = 0;
     this.celebrating = false;

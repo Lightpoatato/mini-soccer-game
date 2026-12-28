@@ -1,6 +1,7 @@
 // Sky dome, procedural HDR environment (PMREM), lights and volumetric floodlights.
 import * as THREE from 'three';
 import { makeGlowTexture } from './textures.js';
+import { FIELD } from '../game/constants.js';
 
 export const SUN_VISUAL_DIR = new THREE.Vector3(0.58, 0.22, 0.76).normalize();
 export const SUN_LIGHT_DIR = new THREE.Vector3(0.55, 0.52, 0.72).normalize();
@@ -184,16 +185,16 @@ export function buildProceduralEnvironment(renderer, scene) {
 // ------------------------------------------------------------------ lights
 export function createLights(scene, quality) {
   const sun = new THREE.DirectionalLight(0xffd6ad, 2.9);
-  sun.position.copy(SUN_LIGHT_DIR).multiplyScalar(58);
+  sun.position.copy(SUN_LIGHT_DIR).multiplyScalar(88);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
   sun.shadow.mapSize.set(quality.shadow, quality.shadow);
-  sun.shadow.camera.left = -29;
-  sun.shadow.camera.right = 29;
-  sun.shadow.camera.top = 27;
-  sun.shadow.camera.bottom = -27;
+  sun.shadow.camera.left = -FIELD.HALF_X - 9;
+  sun.shadow.camera.right = FIELD.HALF_X + 9;
+  sun.shadow.camera.top = FIELD.HALF_Z + 7;
+  sun.shadow.camera.bottom = -FIELD.HALF_Z - 7;
   sun.shadow.camera.near = 4;
-  sun.shadow.camera.far = 115;
+  sun.shadow.camera.far = 180;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 3.5;
@@ -205,20 +206,20 @@ export function createLights(scene, quality) {
 
   // cool bounce from opposite the sun
   const fill = new THREE.DirectionalLight(0x6ea6ff, 0.55);
-  fill.position.set(-22, 16, -18);
+  fill.position.set(-40, 24, -30);
   scene.add(fill);
 
   // two real spotlights from the camera-side floodlight corner(s)
   const spots = [];
-  const mkSpot = (x, z, tx, tz, intensity = 430) => {
-    const s = new THREE.SpotLight(0xdfeaff, intensity, 58, 0.62, 0.85, 1.5);
-    s.position.set(x, 15.2, z);
+  const mkSpot = (x, z, tx, tz, intensity = 900) => {
+    const s = new THREE.SpotLight(0xdfeaff, intensity, 130, 0.72, 0.85, 1.5);
+    s.position.set(x, 27.5, z);
     s.target.position.set(tx, 0.5, tz);
     scene.add(s, s.target);
     spots.push(s);
   };
-  mkSpot(-23.5, -17.2, -3, -2, 520);
-  mkSpot(23.5, -17.2, 3, -2, 520);
+  mkSpot(-27, -36, -9, -4, 1350);
+  mkSpot(27, -36, 9, -4, 1350);
 
   return { sun, hemi, fill, spots };
 }
@@ -313,33 +314,35 @@ export function createFloodlights(scene, quality) {
     uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0.26 }, uTime: { value: 0 } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   });
+  const focusX = FIELD.HALF_X * 0.44, focusZ = FIELD.HALF_Z * 0.34;
   const corners = [
-    { sx: 1, sz: 1, focus: new THREE.Vector3(2.5, 0.7, -1.5) },
-    { sx: 1, sz: -1, focus: new THREE.Vector3(2.5, 0.7, 1.5) },
-    { sx: -1, sz: 1, focus: new THREE.Vector3(-2.5, 0.7, -1.5) },
-    { sx: -1, sz: -1, focus: new THREE.Vector3(-2.5, 0.7, 1.5) },
+    { sx: 1, sz: 1, focus: new THREE.Vector3(focusX, 0.7, -focusZ) },
+    { sx: 1, sz: -1, focus: new THREE.Vector3(focusX, 0.7, focusZ) },
+    { sx: -1, sz: 1, focus: new THREE.Vector3(-focusX, 0.7, -focusZ) },
+    { sx: -1, sz: -1, focus: new THREE.Vector3(-focusX, 0.7, focusZ) },
   ];
   const beams = [];
   const masts = [];
+  const mastH = 23.2;
   for (let i = 0; i < corners.length; i++) {
     const c = corners[i];
-    const mastBase = new THREE.Vector3(c.sx * 24.3, 0, c.sz * 17.4);
-    const mastTop = new THREE.Vector3(c.sx * 24.1, 15.4, c.sz * 17.0);
-    const head = new THREE.Vector3(c.sx * 23.0, 15.3, c.sz * 16.2);
+    const mastBase = new THREE.Vector3(c.sx * FIELD.MAST_X, 0, c.sz * FIELD.MAST_Z);
+    const mastTop = new THREE.Vector3(c.sx * (FIELD.MAST_X - 0.35), mastH - 0.1, c.sz * (FIELD.MAST_Z - 0.55));
+    const head = new THREE.Vector3(c.sx * (FIELD.MAST_X - 2.2), mastH - 0.25, c.sz * (FIELD.MAST_Z - 1.9));
     // mast + arm
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.26, 15.6, 8), steel);
-    mast.position.set(mastBase.x, 7.8, mastBase.z);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, mastH, 8), steel);
+    mast.position.set(mastBase.x, mastH / 2, mastBase.z);
     mast.castShadow = false;
     group.add(mast);
-    group.add(cylinderBetween(mastTop, head, 0.09, steel));
+    group.add(cylinderBetween(mastTop, head, 0.11, steel));
     // head panel, aimed at its focus point
     const panel = new THREE.Group();
     panel.position.copy(head);
     panel.lookAt(c.focus.clone().setY(2.0));
-    const box = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.78, 0.3), housing);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.5, 0.3), housing);
     box.position.z = -0.16;
     panel.add(box);
-    const lamps = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 1.5), lampMat);
+    const lamps = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.15), lampMat);
     lamps.position.z = 0.02;
     panel.add(lamps);
     group.add(panel);
@@ -347,8 +350,8 @@ export function createFloodlights(scene, quality) {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex, color: 0xbfd8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
-    sprite.scale.setScalar(7.5);
-    sprite.position.copy(head).add(new THREE.Vector3(-c.sx * 0.4, 0, -c.sz * 0.4));
+    sprite.scale.setScalar(11.5);
+    sprite.position.copy(head).add(new THREE.Vector3(-c.sx * 0.5, 0, -c.sz * 0.5));
     sprite.userData.noAO = true;
     group.add(sprite);
 
@@ -356,9 +359,9 @@ export function createFloodlights(scene, quality) {
     const dir = new THREE.Vector3().subVectors(c.focus, head);
     const len = dir.length();
     dir.normalize();
-    const coneGeo = new THREE.ConeGeometry(8.6, len, 36, 1, true);
+    const coneGeo = new THREE.ConeGeometry(15.5, len, 36, 1, true);
     const mat = beamMat(0xb9d4ff);
-    mat.uniforms.uOpacity.value = quality.name === 'low' ? 0.19 : 0.25;
+    mat.uniforms.uOpacity.value = quality.name === 'low' ? 0.16 : 0.21;
     const cone = new THREE.Mesh(coneGeo, mat);
     cone.position.copy(head).addScaledVector(dir, len / 2);
     cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
@@ -370,13 +373,13 @@ export function createFloodlights(scene, quality) {
     group.add(cone);
     beams.push(cone);
     masts.push(mast);
-    // warm halo on ground where the beam lands
+    // cool halo on the turf where the beam lands
     const pool = new THREE.Mesh(
-      new THREE.CircleGeometry(8.2, 32),
-      new THREE.MeshBasicMaterial({ map: glowTex, color: 0x8fb6ee, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+      new THREE.CircleGeometry(15.0, 32),
+      new THREE.MeshBasicMaterial({ map: glowTex, color: 0x8fb6ee, transparent: true, opacity: 0.085, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
     );
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(c.focus.x * 3.0, 0.025, c.focus.z * 3.0);
+    pool.position.set(c.focus.x, 0.025, c.focus.z);
     pool.layers.set(2);
     pool.userData.noAO = true;
     pool.renderOrder = 2;
