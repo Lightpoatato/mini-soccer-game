@@ -15,6 +15,10 @@ const DRIBBLE_ORBIT_RADIUS = 0.94;
 const DRIBBLE_LEAD_MIN = 0.54;
 const DRIBBLE_LEAD_MAX = 0.70;
 const USER_SPEED = 7.15;
+const SPRINT_MULT = 1.30; // sprint speed while stamina lasts (1.25-1.35)
+const SPRINT_DURATION = 2.4; // seconds of full sprint stamina
+const SPRINT_REFILL = 3.2; // seconds to refill from empty
+const SPRINT_AGILITY = 0.82; // lower acceleration and turn rate while sprinting
 const GOAL_DURATION = 3.9;
 const CONFETTI_HOME = [0, 1, 2, 3, 7];
 const CONFETTI_AWAY = [4, 3, 1, 6, 2];
@@ -71,9 +75,15 @@ export class Game {
     this.sssLight = sssLight;
     this.events = events;
 
-    this.input = { moveX: 0, moveY: 0, kickHeld: false };
+    this.input = { moveX: 0, moveY: 0, kickHeld: false, sprintHeld: false, sprint: false };
     this.pending = { kick: false, slide: false, jump: false, pass: false };
     this.callTimer = 0;
+    this.stamina = 1;
+    this.sprinting = false;
+    this.sprintLocked = false;
+    this.aimDir = { x: 1, z: 0 };
+    this.aimAngle = 0;
+    this.passTarget = null;
     this.aiStats = this._freshStats();
 
     this.scores = [0, 0];
@@ -99,6 +109,7 @@ export class Game {
 
     this._createPlayers();
     this.ball = new Ball(scene, textures, sssLight, textures.blob);
+    this._createPassMarker();
     this._resetAIState();
     this.enterMenu();
   }
@@ -155,11 +166,48 @@ export class Game {
           lowDetail: this.lowDetail, x: 0, z: 0, facing: team === 0 ? 0 : Math.PI,
         };
         const p = new Player(this.scene, opts);
+        const slot = formationSpot(team, i, {});
+        p.homeSlot = { x: slot.x, z: slot.z, role: slot.role };
         if (team === 0) this.home.push(p); else this.away.push(p);
         this.all.push(p);
       }
     }
     this.user = this.home[0];
+  }
+
+  _createPassMarker() {
+    // Gold ground ring under the teammate selected by the aim arrow.
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffe27a, transparent: true, opacity: 0.92, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide,
+    });
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.065, 8, 42), mat);
+    outer.rotation.x = -Math.PI / 2;
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.022, 6, 36), mat);
+    inner.rotation.x = -Math.PI / 2;
+    outer.layers.set(1); inner.layers.set(1);
+    outer.renderOrder = 5; inner.renderOrder = 5;
+    const marker = new THREE.Group();
+    marker.add(outer, inner);
+    marker.position.y = 0.042;
+    marker.layers.set(1);
+    marker.visible = false;
+    this.scene.add(marker);
+    this.passMarker = marker;
+    this.passMarkerMat = mat;
+  }
+
+  _resetSprint() {
+    this.stamina = 1;
+    this.sprinting = false;
+    this.sprintLocked = false;
+    this.input.sprintHeld = false;
+    this.input.sprint = false;
+    if (this.user) {
+      this.user.sprintAgility = 1;
+      this.user.aimAngle = this.user.facing;
+    }
+    this.passTarget = null;
   }
 
   _resetAIState() {
@@ -203,6 +251,7 @@ export class Game {
     this.flash = 0;
     this.callTimer = 0;
     this.pending.pass = false;
+    this._resetSprint();
     this.aiStats = this._freshStats();
     this._resetAIState();
     this._placeFormation();
@@ -223,6 +272,7 @@ export class Game {
     this.goalTime = 0; this.goalSlowTimer = 0;
     this.flash = 0;
     this.callTimer = 0;
+    this._resetSprint();
     this.aiStats = this._freshStats();
     this._resetAIState();
     this.pending.kick = false; this.pending.slide = false; this.pending.jump = false; this.pending.pass = false;
@@ -239,6 +289,7 @@ export class Game {
     this.phase = 'kickoff';
     this.kickoffTimer = 1.2;
     this.callTimer = 0;
+    this._resetSprint();
     this._resetAIState();
     this.pending.kick = false; this.pending.slide = false; this.pending.jump = false; this.pending.pass = false;
     this.input.kickHeld = false;
@@ -254,6 +305,12 @@ export class Game {
     if (this.phase === 'ended') return;
     this.phase = 'ended';
     this.input.kickHeld = false;
+    this.input.sprintHeld = false; this.input.sprint = false;
+    this.sprinting = false;
+    if (this.user) this.user.sprintAgility = 1;
+    this.passTarget = null;
+    if (this.user && this.user.aimArrow) this.user.aimArrow.visible = false;
+    if (this.passMarker) this.passMarker.visible = false;
     for (const p of this.all) { p.setMove(0, 0, 0); p.state = 'idle'; p.moveActive = false; }
     this.postfx.resetHistory();
     const result = this.scores[0] > this.scores[1] ? 'win' : (this.scores[0] < this.scores[1] ? 'lose' : 'draw');
@@ -277,23 +334,65 @@ export class Game {
     p.kickKind = 'kick'; p.kickPassTo = null;
   }
 
-  _bestPassTargetForUser() {
-    const u = this.user, attack = TEAMS[0].attackDir;
+  // Aim direction shown by the arrow: stick direction when the stick is held,
+  // otherwise the way the player faces. Used by the arrow, the receiver marker
+  // and the pass selection, for touch and keyboard alike.
+  _userAimDir() {
+    const mx = this.input.moveX, my = this.input.moveY;
+    const mag = Math.hypot(mx, my);
+    if (mag > 0.12) return { x: my / mag, z: mx / mag };
+    const f = this.user.facing;
+    return { x: Math.cos(f), z: Math.sin(f) };
+  }
+
+  _updateAimState() {
+    const aim = this._userAimDir();
+    this.aimDir = aim;
+    this.aimAngle = Math.atan2(aim.z, aim.x);
+    if (this.user) this.user.aimAngle = this.aimAngle;
+    this.passTarget = this._bestPassTargetForUser(aim);
+  }
+
+  // Pick the mate that best fits the aim arrow. Teammates inside a 45 degree
+  // cone around the arrow are scored by angle first, then distance and how open
+  // they are. If nobody is inside the cone, return null so the pass goes into
+  // space along the arrow.
+  _bestPassTargetForUser(aim = this._userAimDir()) {
+    const u = this.user;
+    const cone = Math.cos(Math.PI / 4); // about 45 degrees each side of the arrow
     let best = null, bestScore = -1e9;
     for (const m of this.home) {
       if (m === u || m.isKeeper) continue;
-      const md = Math.hypot(m.pos.x - u.pos.x, m.pos.y - u.pos.y);
-      if (md < 5 || md > 36) continue;
-      const adv = (m.pos.x - u.pos.x) * attack;
-      if (adv < -3.5) continue;
+      const dx = m.pos.x - u.pos.x, dz = m.pos.y - u.pos.y;
+      const md = Math.hypot(dx, dz);
+      if (md < 2.2 || md > 42) continue;
+      const dot = clamp((dx * aim.x + dz * aim.z) / md, -1, 1);
+      if (dot < cone) continue;
       let open = 99;
       for (const o of this.away) open = Math.min(open, Math.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y));
-      let score = adv * 0.6 + Math.min(md, 20) * 0.15 + Math.min(open, 9) * 1.15 - Math.max(0, -adv) * 0.5;
-      if (m.role === 'winger' && adv > 4) score += 1.2;
-      if (m.role === 'mid' && adv > -2) score += 0.5;
+      const score = dot * 20 - md * 0.045 + Math.min(open, 8) * 0.28;
       if (score > bestScore) { bestScore = score; best = m; }
     }
     return best;
+  }
+
+  _updateAimVisual() {
+    const inMatch = this.phase === 'play' || this.phase === 'kickoff';
+    if (this.user && this.user.aimArrow) this.user.aimArrow.visible = inMatch;
+    const marker = this.passMarker;
+    if (!marker) return;
+    const t = this.passTarget, u = this.user, b = this.ball;
+    const nearBall = u && b && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.y) < 2.3 && b.pos.y < 1.15;
+    if (inMatch && t && nearBall) {
+      marker.visible = true;
+      marker.position.set(t.pos.x, 0.042, t.pos.y);
+      const pulse = 1 + 0.055 * Math.sin(this.realTime * 7.5);
+      marker.scale.setScalar(pulse);
+      marker.rotation.y = this.realTime * 0.8;
+      if (this.passMarkerMat) this.passMarkerMat.opacity = 0.76 + 0.2 * Math.sin(this.realTime * 7.5);
+    } else {
+      marker.visible = false;
+    }
   }
 
   getTimeScale() { return this.phase === 'goal' && this.goalSlowTimer > 0 ? 0.4 : 1.0; }
@@ -329,6 +428,7 @@ export class Game {
         for (const p of this.all) { p.setMove(0, 0, 0); p.update(dt); }
         break;
       case 'kickoff':
+        this._updateAimState();
         this.kickoffTimer -= dt;
         for (const p of this.all) { p.setMove(0, 0, 0); p.update(dt); }
         this.ball.pos.set(0, R, 0); this.ball.syncMesh();
@@ -364,6 +464,7 @@ export class Game {
   _stepPlay(dt) {
     const all = this.all, user = this.user;
     this.callTimer = Math.max(0, this.callTimer - dt);
+    this._updateAimState();
     for (const p of all) {
       p._prevX = p.pos.x; p._prevZ = p.pos.y;
       p.touchCooldown = Math.max(0, (p.touchCooldown || 0) - dt);
@@ -371,12 +472,24 @@ export class Game {
       p.dribbleHold = Math.max(0, (p.dribbleHold || 0) - dt);
     }
 
-    // ---- user movement
+    // ---- user movement + sprint stamina
     const mx = this.input.moveX, my = this.input.moveY;
     const mag = Math.hypot(mx, my);
+    if (this.sprintLocked && this.stamina >= 0.35) this.sprintLocked = false;
+    const wantsSprint = !!this.input.sprint && mag > 0.05 && (user.state === 'idle' || user.state === 'run');
+    const sprinting = wantsSprint && !this.sprintLocked && this.stamina > 0;
+    this.sprinting = sprinting;
+    if (sprinting) {
+      this.stamina = Math.max(0, this.stamina - dt / SPRINT_DURATION);
+      if (this.stamina <= 0) { this.sprinting = false; this.sprintLocked = true; }
+    } else {
+      this.stamina = Math.min(1, this.stamina + dt / SPRINT_REFILL);
+    }
+    user.sprintAgility = this.sprinting ? SPRINT_AGILITY : 1;
     if (mag > 0.05) {
       const n = Math.max(1, mag);
-      user.setMove(my / n, mx / n, USER_SPEED * Math.min(1, mag));
+      const speed = USER_SPEED * (this.sprinting ? SPRINT_MULT : 1);
+      user.setMove(my / n, mx / n, speed * Math.min(1, mag));
     } else {
       user.setMove(0, 0, 0);
     }
@@ -396,7 +509,8 @@ export class Game {
       const b = this.ball;
       const dBall = Math.hypot(b.pos.x - user.pos.x, b.pos.z - user.pos.y);
       if (user.canKick && dBall < 1.55 && b.pos.y < 1.05) {
-        const target = this._bestPassTargetForUser();
+        const aim = this.aimDir;
+        const target = this.passTarget;
         if (target) {
           const pd = Math.hypot(target.pos.x - user.pos.x, target.pos.y - user.pos.y);
           const lead = clamp(pd / 22, 0.10, 0.38);
@@ -405,9 +519,15 @@ export class Game {
           let ax = tx - user.pos.x, az = tz - user.pos.y;
           const al = Math.hypot(ax, az) || 1;
           ax /= al; az /= al;
-          const power = clamp(0.24 + pd * 0.011, 0.28, 0.5);
+          const power = clamp(0.26 + pd * 0.0125, 0.30, 0.58);
           const along = b.vel.x * ax + b.vel.z * az;
           this._userPass(user, target, ax, az, power, along);
+        } else {
+          // No teammate near the aim line: pass into space along the arrow.
+          const ax = aim.x, az = aim.z;
+          const power = 0.44;
+          const along = b.vel.x * ax + b.vel.z * az;
+          this._userPass(user, null, ax, az, power, along);
         }
       } else {
         // No ball at the feet: ask the nearest teammate to play it forward to us.
@@ -710,10 +830,13 @@ export class Game {
       // Soft magnet: while the stick is held the ball stays in a tight orbit just
       // ahead of the feet and turns with the player, even through sharp cuts and
       // reversals. It stops once the stick is released, so the ball rolls on.
-      if (dist > DRIBBLE_ORBIT_RADIUS) {
+      // Sprinting slightly loosens the orbit and steering as a cost of extra speed.
+      const sprintDribble = p.isUser && this.sprinting;
+      const orbitR = DRIBBLE_ORBIT_RADIUS + (sprintDribble ? 0.12 : 0);
+      if (dist > orbitR) {
         const nx = dx / dist, nz = dz / dist;
         const pull = Math.min(1, 18 * dt);
-        const nd = dist - (dist - DRIBBLE_ORBIT_RADIUS) * pull;
+        const nd = dist - (dist - orbitR) * pull;
         ball.pos.x = p.pos.x + nx * nd;
         ball.pos.z = p.pos.y + nz * nd;
         const vOut = ball.vel.x * nx + ball.vel.z * nz;
@@ -747,14 +870,15 @@ export class Game {
         const dirX = p.moveDir.x, dirZ = p.moveDir.y;
         // alternate feet: tap the ball a little to the left and right of the run line
         p.dribbleSide = -(p.dribbleSide || 1);
-        const lead = clamp(DRIBBLE_LEAD_MIN + speed * 0.018, DRIBBLE_LEAD_MIN, DRIBBLE_LEAD_MAX);
+        const lead = clamp(DRIBBLE_LEAD_MIN + speed * 0.018 + (sprintDribble ? 0.06 : 0), DRIBBLE_LEAD_MIN, DRIBBLE_LEAD_MAX + (sprintDribble ? 0.08 : 0));
         const side = 0.12 * p.dribbleSide;
         const tx = p.pos.x + dirX * lead + (-dirZ) * side;
         const tz = p.pos.y + dirZ * lead + (dirX) * side;
         // steer the ball gently toward that spot ahead of the feet
-        let cx = (tx - ball.pos.x) * 6.4, cz = (tz - ball.pos.z) * 6.4;
+        const steer = sprintDribble ? 5.2 : 6.4;
+        let cx = (tx - ball.pos.x) * steer, cz = (tz - ball.pos.z) * steer;
         const cl = Math.hypot(cx, cz);
-        const maxCorr = dist > 0.96 ? 4.2 : 2.4;
+        const maxCorr = (dist > 0.96 ? 4.2 : 2.4) * (sprintDribble ? 0.82 : 1);
         if (cl > maxCorr) { cx *= maxCorr / cl; cz *= maxCorr / cl; }
         // small toe touch: forward with the run plus a light side nudge
         const push = 0.22 + speed * 0.010;
@@ -959,7 +1083,8 @@ export class Game {
     const celebration = this.phase === 'goal' ? clamp(1 - smoothstep(GOAL_DURATION - 0.9, GOAL_DURATION, this.goalTime)) : 0;
     this.stadium.update(this.realTime, celebration);
 
-    // camera
+    // aim arrow, receiver ring and camera
+    this._updateAimVisual();
     this._updateCamera(dtReal);
 
     // motion blur metric (0..~1.1)

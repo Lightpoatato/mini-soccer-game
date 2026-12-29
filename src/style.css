@@ -327,7 +327,7 @@ body.touch .touch-controls.show { display: block; }
 
 .action-pad {
   position: absolute; right: calc(16px + var(--safe-r)); bottom: calc(18px + var(--safe-b));
-  width: 200px; height: 178px; pointer-events: none;
+  width: 260px; height: 196px; pointer-events: none;
 }
 .act-btn {
   position: absolute; pointer-events: auto; touch-action: none; cursor: pointer; padding: 0;
@@ -343,23 +343,39 @@ body.touch .touch-controls.show { display: block; }
 .act-btn.small { width: 62px; height: 62px; }
 .act-btn.small .act-key { font-size: 12px; }
 .act-btn.small small { font-size: 7.5px; letter-spacing: 0.08em; }
-.act-btn.jump { right: 72px; bottom: 108px; }
-.act-btn.slide { right: 106px; bottom: 22px; }
+.act-btn.jump { width: 56px; height: 56px; left: 66px; top: 46px; }
+.act-btn.slide { width: 56px; height: 56px; left: 136px; top: 0; }
 .act-btn.pass {
-  right: 136px; bottom: 96px;
+  width: 56px; height: 56px; left: 0; top: 40px;
   background: radial-gradient(circle at 36% 28%, rgba(56, 236, 218, 0.92) 0%, rgba(16, 156, 150, 0.92) 62%, rgba(8, 96, 96, 0.94) 100%);
   border-color: rgba(170, 255, 246, 0.62); color: #031a1c;
   box-shadow: 0 10px 24px rgba(18, 170, 160, 0.34), inset 0 2px 0 rgba(255, 255, 255, 0.38);
 }
 .act-btn.pass small { color: rgba(4, 34, 36, 0.76); }
 .act-btn.pass.pressed { transform: scale(0.92); filter: brightness(1.12); }
+.act-btn.sprint {
+  width: 130px; height: 130px; left: 130px; top: 66px;
+  background: radial-gradient(circle at 36% 28%, #9cf2ff 0%, #3e9dff 46%, #1b4fbe 100%);
+  border-color: rgba(210, 244, 255, 0.72); color: #04152e;
+  box-shadow: 0 14px 34px rgba(44, 140, 255, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+}
+.act-btn.sprint .act-key { font-size: 19px; }
+.act-btn.sprint small { color: rgba(5, 25, 54, 0.74); }
+.act-btn.sprint.pressed { transform: scale(0.95); filter: brightness(1.1); }
+.act-btn.sprint.sprinting { box-shadow: 0 14px 36px rgba(90, 200, 255, 0.62), 0 0 0 4px rgba(160, 232, 255, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.55); }
+.act-btn.sprint.exhausted { filter: saturate(0.45) brightness(0.82); }
+.sprint-meter {
+  position: absolute; left: 18%; right: 18%; bottom: 12px; height: 5px; border-radius: 99px;
+  background: rgba(4, 20, 44, 0.46); overflow: hidden;
+}
+.sprint-meter i { display: block; height: 100%; width: calc(var(--stamina, 1) * 100%); border-radius: 99px; background: linear-gradient(90deg, #b8fbff, #ffffff); }
 .act-btn.kick {
-  right: 0; bottom: 0; width: 100px; height: 100px;
+  width: 86px; height: 86px; left: 40px; top: 110px;
   background: radial-gradient(circle at 36% 28%, #ffe09a 0%, #ff9a45 48%, #e65f22 100%);
   border-color: rgba(255, 255, 255, 0.62); color: #1d0d04;
   box-shadow: 0 14px 32px rgba(255, 122, 50, 0.36), inset 0 2px 0 rgba(255, 255, 255, 0.5);
 }
-.act-btn.kick .act-key { font-size: 24px; }
+.act-btn.kick .act-key { font-size: 21px; }
 .act-btn.kick small { color: rgba(35, 16, 5, 0.72); }
 .act-btn.kick.pressed { transform: scale(0.92); filter: brightness(1.12); }
 .act-btn.kick.charged { box-shadow: 0 14px 36px rgba(255, 160, 60, 0.55), 0 0 0 5px rgba(255, 213, 120, 0.16), inset 0 2px 0 rgba(255, 255, 255, 0.5); }
@@ -543,6 +559,8 @@ body.portrait-blocked .hud, body.portrait-blocked .touch-controls { visibility: 
   .phase-banner { top: 27%; font-size: clamp(26px, 7.5vh, 42px); padding: 6px 20px; border-radius: 14px; }
 
   .action-pad { right: calc(14px + var(--safe-r)); bottom: calc(14px + var(--safe-b)); transform: scale(0.86); transform-origin: right bottom; }
+  .act-btn.small .act-key { font-size: 11px; }
+  .act-btn.small small { font-size: 7px; }
   .joystick { left: calc(78px + var(--safe-l)); top: calc(100% - 82px - var(--safe-b)); }
   .stick-zone { width: 46%; height: 72%; }
 

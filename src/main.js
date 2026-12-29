@@ -25,7 +25,7 @@ const dom = {
   menu: $('#menu'), btnPlay: $('#btn-play'),
   hud: $('#hud'), scoreHome: $('#score-home'), scoreAway: $('#score-away'), timer: $('#timer'), btnPause: $('#btn-pause'),
   touch: $('#touch'), joystick: $('#joystick'), stickZone: $('#stick-zone'), knob: $('#joystick-knob'),
-  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'), btnPass: $('#btn-pass'),
+  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'), btnPass: $('#btn-pass'), btnSprint: $('#btn-sprint'),
   rotate: $('#rotate'),
   desktopHint: $('#desktop-hint'),
   pause: $('#pause'), btnResume: $('#btn-resume'), btnRestart: $('#btn-restart'), btnQuit: $('#btn-quit'),
@@ -238,6 +238,11 @@ function updateHud() {
   if (user && user.state === 'kick') charge = Math.max(0, Math.min(1, (user.kickPower - 0.62) / 0.38));
   dom.btnKick.style.setProperty('--deg', `${Math.round(charge * 360)}deg`);
   dom.btnKick.classList.toggle('charged', charge > 0.05);
+  // sprint stamina meter on the SPRINT button
+  const stamina = Math.max(0, Math.min(1, game.stamina ?? 1));
+  dom.btnSprint.style.setProperty('--stamina', stamina.toFixed(3));
+  dom.btnSprint.classList.toggle('sprinting', !!game.sprinting);
+  dom.btnSprint.classList.toggle('exhausted', !!(game.sprintLocked || stamina < 0.2));
 }
 
 function showMenu() {
@@ -278,6 +283,8 @@ function handleGoal(info) {
   void dom.hud.offsetWidth;
   dom.hud.classList.add('goal-flash');
   dom.btnKick.classList.remove('pressed');
+  dom.btnSprint?.classList.remove('pressed');
+  if (game) game.input.sprintHeld = false;
   kickPointerId = null;
 }
 
@@ -301,6 +308,7 @@ function handleEnd(info) {
   dom.pause.classList.add('hidden');
   dom.end.classList.remove('hidden');
   dom.menu.classList.add('hidden');
+  dom.btnSprint?.classList.remove('pressed', 'sprinting', 'exhausted');
   dom.end.classList.remove('win', 'lose', 'draw');
   dom.end.classList.add(info.result);
   dom.endTitle.textContent = info.result === 'win' ? 'YOU WIN!' : info.result === 'lose' ? 'YOU LOSE' : 'DRAW';
@@ -355,7 +363,8 @@ function releaseControls() {
   keys.clear(); keyInput.x = 0; keyInput.y = 0;
   joy.active = false; joy.id = null; joy.x = 0; joy.y = 0;
   joyResetVisual();
-  if (game) { game.input.kickHeld = false; game.input.moveX = 0; game.input.moveY = 0; }
+  dom.btnSprint?.classList.remove('pressed', 'sprinting', 'exhausted');
+  if (game) { game.input.kickHeld = false; game.input.sprintHeld = false; game.input.sprint = false; game.input.moveX = 0; game.input.moveY = 0; }
 }
 
 // ------------------------------------------------------------------ events / UI bindings
@@ -461,10 +470,13 @@ function bindInput() {
   press(dom.btnSlide, () => { if (game) game.requestSlide(); });
   press(dom.btnJump, () => { if (game) game.requestJump(); });
   press(dom.btnPass, () => { if (game) game.requestPass(); });
+  press(dom.btnSprint,
+    () => { if (game) { game.input.sprintHeld = true; game.input.sprint = true; } },
+    () => { if (game) { game.input.sprintHeld = false; game.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight'); } });
 
   // ---- keyboard
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK', 'KeyF', 'KeyX']);
+  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK', 'KeyC', 'KeyF', 'KeyX']);
   const updateKeys = () => {
     if (joy.active) return;
     let x = 0, y = 0;
@@ -503,7 +515,7 @@ function bindInput() {
       game.input.kickHeld = true;
       game.requestKick();
       dom.btnKick.classList.add('pressed');
-    } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyK') {
+    } else if (e.code === 'KeyK' || e.code === 'KeyC') {
       game.requestSlide();
     } else if (e.code === 'KeyE' || e.code === 'KeyJ') {
       game.requestJump();
@@ -547,6 +559,7 @@ function frame(nowMs) {
   const src = joy.active ? joy : keyInput;
   game.input.moveX = src.x;
   game.input.moveY = src.y;
+  game.input.sprint = !!(game.input.sprintHeld || keys.has('ShiftLeft') || keys.has('ShiftRight'));
 
   const scale = game.getTimeScale();
   simAcc += dt * scale;

@@ -50,7 +50,8 @@ function choosePassTarget(p, team, list, oppList, px, pz, attack, userWantsBall,
     let open = 99;
     for (const o of oppList) open = Math.min(open, Math.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y));
     let score = advance * 0.58 + Math.min(md, 22) * 0.16 + Math.min(open, 9) * 1.20 - Math.max(0, 6 - open) * 1.8;
-    if (team === 0 && m.isUser) score += userWantsBall ? 16 : 8.5;
+    if (team === 0 && m.isUser) score += userWantsBall ? 16 : (open > 3.5 ? 10.5 : 8.5);
+
     if (m.role === 'winger' && advance > 3) score += 1.0;
     if (m.role === 'mid' && open > 3.5) score += 0.4;
     if (score > bestScore) { bestScore = score; best = m; }
@@ -114,30 +115,89 @@ function prepareShoot(p, attack, targetGoalX, px, pz, distGoal, oppList) {
   ai.curl = (Math.random() - 0.5) * 1.5;
 }
 
-// Formation target in world space. The whole team slides with the ball, keeps
-// 4-3-3 shape and spreads out; attackers and wingers push higher in possession
-// and the user gets forward passing options around them.
-function formationTarget(p, attack, bx, bz, teamPoss, userP, userOnBall = false) {
+// Simple same-team separation: push a formation target away from any mate's
+// current position within minSep metres, so players hold their lanes and never
+// bunch up on the ball or each other.
+const _sep = { x: 0, z: 0 };
+function separateTarget(p, tx, tz, mates, minSep = 6.4) {
+  for (let iter = 0; iter < 2; iter++) {
+    for (const m of mates) {
+      if (!m || m === p || m.isKeeper) continue;
+      const dx = tx - m.pos.x, dz = tz - m.pos.y;
+      const d = Math.hypot(dx, dz);
+      if (d >= minSep) continue;
+      let ux, uz;
+      if (d > 0.05) { ux = dx / d; uz = dz / d; }
+      else {
+        const a = (p.index - m.index) * 1.3 + (p.index % 2 ? 0.6 : -0.6);
+        ux = Math.cos(a); uz = Math.sin(a);
+      }
+      const push = Math.min(minSep - d, 3.5) * 0.8;
+      tx = clamp(tx + ux * push, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
+      tz = clamp(tz + uz * push, -FIELD.PLAYER_WALL_Z + 1.4, FIELD.PLAYER_WALL_Z - 1.4);
+    }
+  }
+  _sep.x = tx; _sep.z = tz;
+  return _sep;
+}
+
+// Formation target in world space. Every AI has a 4-3-3 home slot; the whole
+// team slides with the ball (up when attacking, back when defending), holds
+// its lanes, separates from mates, and offers for a pass with a short run into
+// open space when a teammate has the ball.
+function formationTarget(p, attack, bx, bz, teamPoss, userP, userOnBall = false, mates = null, carrier = null, oppList = null) {
   const f = FORMATION_433[p.index] || FORMATION_433[0];
   const HX = FIELD.HALF_X, HZ = FIELD.HALF_Z;
+  const slot = p.homeSlot;
+  const baseWorldX = slot ? slot.x : f.x * HX * attack;
+  const baseXf = (baseWorldX * attack) / HX;
+  const baseZ = slot ? slot.z : f.z * HZ;
   const ballAdv = clamp((bx * attack) / HX, -1, 1); // +1 near opponent goal, -1 near own goal
-  let xf = f.x;
-  let zf = f.z * HZ;
+  let xf = baseXf;
+  let zf = baseZ;
   if (p.role === 'def') {
-    xf = clamp(f.x + ballAdv * 0.16, -0.85, -0.20);
-    zf = zf * 0.84 + bz * 0.22;
+    xf = clamp(baseXf + ballAdv * 0.16, -0.85, -0.20);
+    zf = baseZ * 0.92 + bz * 0.08; // back four hold their lanes
   } else if (p.role === 'mid') {
-    xf = clamp(f.x + ballAdv * 0.32, -0.52, 0.34);
-    zf = zf * 0.76 + bz * 0.28;
+    xf = clamp(baseXf + ballAdv * 0.32, -0.52, 0.34);
+    zf = baseZ * 0.86 + bz * 0.14;
   } else if (p.role === 'winger') {
-    xf = clamp(f.x + ballAdv * 0.30 + (teamPoss ? 0.10 : 0), -0.08, 0.78);
-    zf = zf * 0.94 + bz * 0.06; // hold width
+    xf = clamp(baseXf + ballAdv * 0.30 + (teamPoss ? 0.10 : 0), -0.08, 0.78);
+    zf = baseZ * 0.96 + bz * 0.04; // hold width
   } else { // striker (AI centre forward)
-    xf = clamp(f.x + ballAdv * 0.34 + (teamPoss ? 0.12 : 0), -0.06, 0.82);
-    zf = clamp(bz * 0.32, -HZ * 0.28, HZ * 0.28);
+    xf = clamp(baseXf + ballAdv * 0.34 + (teamPoss ? 0.12 : 0), -0.06, 0.82);
+    zf = clamp(bz * 0.26, -HZ * 0.22, HZ * 0.22);
   }
   let tx = clamp(xf * HX * attack, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
   let tz = clamp(zf, -FIELD.PLAYER_WALL_Z + 1.4, FIELD.PLAYER_WALL_Z - 1.4);
+
+  // Offer for the ball: when a teammate has it, midfielders and forwards make a
+  // short run into open space ahead of the carrier, away from the nearest marker.
+  // The run is capped so the 4-3-3 shape stays intact.
+  if (teamPoss && carrier && carrier !== p && p.role !== 'def') {
+    const dc = Math.hypot(tx - carrier.pos.x, tz - carrier.pos.y);
+    if (dc > 5.0 && dc < 30) {
+      let runX = attack * (p.role === 'winger' || p.role === 'st' ? 3.0 : 2.0);
+      let runZ = 0;
+      if (oppList) {
+        let nopp = 99, nx = 0, nz = 0;
+        for (const o of oppList) {
+          if (o.isKeeper) continue;
+          const odx = o.pos.x - p.pos.x, odz = o.pos.y - p.pos.y;
+          const od = Math.hypot(odx, odz);
+          if (od < nopp) { nopp = od; nx = odx / (od || 1); nz = odz / (od || 1); }
+        }
+        if (nopp < 6.0) {
+          const push = Math.min(3.0, (6.0 - nopp) * 0.8);
+          runX -= nx * push * 0.8; runZ -= nz * push * 1.0;
+        }
+      }
+      const rl = Math.hypot(runX, runZ) || 1;
+      if (rl > 5.0) { runX *= 5.0 / rl; runZ *= 5.0 / rl; }
+      tx = clamp(tx + runX, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
+      tz = clamp(tz + runZ, -FIELD.PLAYER_WALL_Z + 1.4, FIELD.PLAYER_WALL_Z - 1.4);
+    }
+  }
 
   if (teamPoss && userP) {
     // While the user is dribbling, teammates stay out of the forward lane so
@@ -175,6 +235,11 @@ function formationTarget(p, attack, bx, bz, teamPoss, userP, userOnBall = false)
       tx = clamp(tx, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
       tz = clamp(tz, -FIELD.PLAYER_WALL_Z + 1.4, FIELD.PLAYER_WALL_Z - 1.4);
     }
+  }
+  // Keep at least a few metres between same-team targets.
+  if (mates && mates.length) {
+    const s = separateTarget(p, tx, tz, mates, 6.4);
+    tx = s.x; tz = s.z;
   }
   return { x: tx, z: tz };
 }
@@ -484,16 +549,18 @@ export function updateAI(game, dt) {
       const teamInPossession = ownerTeam === team || (team === 0 && userHasBall);
       if (teamInPossession) {
         const userOnBall = team === 0 && (userHasBall || (ownerActive && owner === userP));
-        const ft = formationTarget(p, attack, bx, bz, true, userP, userOnBall);
+        const carrier = ownerActive && owner && owner.team === team ? owner : (team === 0 && userHasBall ? userP : null);
+        const ft = formationTarget(p, attack, bx, bz, true, userP, userOnBall, list, carrier, oppList);
         setMoveTo(p, ft.x, ft.z, team === 0 ? 6.0 : 6.15, 0.55);
         continue;
       }
 
       let shouldChase = isClosest;
       if (team === 0 && userP) {
-        // home AI must not fight the user for the ball: only chase if clearly closer
+        // Home AI must not fight the user for the ball, and only the nearest
+        // home outfield player chases: the rest hold their 4-3-3 shape.
         const dUser = Math.hypot(userP.pos.x - bx, userP.pos.y - bz);
-        shouldChase = dBall + 0.35 < dUser;
+        shouldChase = isClosest && dBall + 0.35 < dUser;
         if ((ownerActive && owner === userP) || userHasBall) shouldChase = false;
       }
 
@@ -521,7 +588,7 @@ export function updateAI(game, dt) {
         }
         setMoveTo(p, predX, predZ, team === 0 ? 6.25 : 6.45, 0.06);
       } else {
-        const ft = formationTarget(p, attack, bx, bz, false, userP);
+        const ft = formationTarget(p, attack, bx, bz, false, userP, false, list, null, oppList);
         setMoveTo(p, ft.x, ft.z, team === 0 ? 5.8 : 5.95, 0.45);
       }
     }

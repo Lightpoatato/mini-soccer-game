@@ -75,6 +75,8 @@ export class Player {
     this.moveActive = false;
     this.moveDir = new THREE.Vector2(1, 0);
     this.moveSpeed = 6.8;
+    this.sprintAgility = 1; // below 1 while sprinting: slower turn and lower acceleration
+    this.aimAngle = this.facing;
 
     this.kickAim = new THREE.Vector2(1, 0);
     this.kickPower = 0.7;
@@ -342,6 +344,43 @@ export class Player {
       this.ring.traverse((o) => o.layers.set(1));
       this.ring.renderOrder = 2;
       scene.add(this.ring);
+
+      // Aim arrow on the ground ring. It stays flat on the pitch and points in
+      // the world aim direction (stick direction, or facing when the stick is free).
+      const arrowShape = new THREE.Shape();
+      arrowShape.moveTo(0.55, -0.11);
+      arrowShape.lineTo(1.08, -0.11);
+      arrowShape.lineTo(1.08, -0.32);
+      arrowShape.lineTo(1.64, 0);
+      arrowShape.lineTo(1.08, 0.32);
+      arrowShape.lineTo(1.08, 0.11);
+      arrowShape.lineTo(0.55, 0.11);
+      arrowShape.closePath();
+      const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+      arrowGeo.rotateX(-Math.PI / 2);
+      const arrowOutlineMat = new THREE.MeshBasicMaterial({
+        color: 0x052018, transparent: true, opacity: 0.62, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide,
+      });
+      const arrowMat = new THREE.MeshBasicMaterial({
+        color: 0xffef9a, transparent: true, opacity: 0.98, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -5, side: THREE.DoubleSide,
+      });
+      const arrowOutline = new THREE.Mesh(arrowGeo, arrowOutlineMat);
+      arrowOutline.scale.set(1.15, 1, 1.15);
+      arrowOutline.position.y = -0.004;
+      arrowOutline.layers.set(1);
+      arrowOutline.renderOrder = 3;
+      const arrowMesh = new THREE.Mesh(arrowGeo, arrowMat);
+      arrowMesh.layers.set(1);
+      arrowMesh.renderOrder = 4;
+      const aimArrow = new THREE.Group();
+      aimArrow.add(arrowOutline, arrowMesh);
+      aimArrow.position.set(this.pos.x, 0.048, this.pos.y);
+      aimArrow.visible = false;
+      aimArrow.layers.set(1);
+      scene.add(aimArrow);
+      this.aimArrow = aimArrow;
     }
   }
 
@@ -486,7 +525,7 @@ export class Player {
     if (st === 'idle' || st === 'run') {
       if (this.moveActive) {
         tx = this.moveDir.x * this.moveSpeed; tz = this.moveDir.y * this.moveSpeed; hasTarget = true;
-        accel = 44;
+        accel = 44 * (this.sprintAgility ?? 1);
       } else { hasTarget = false; accel = 40; }
     } else if (st === 'jump') {
       if (this.moveActive) { tx = this.moveDir.x * 5.2; tz = this.moveDir.y * 5.2; hasTarget = true; accel = 15; }
@@ -565,7 +604,7 @@ export class Player {
       if (this.moveActive && (sp > 0.35 || st === 'jump')) {
         const targetYaw = Math.atan2(this.moveDir.y, this.moveDir.x);
         const delta = wrapAngle(targetYaw - this.facing);
-        const rate = this.isUser ? 15 : 11;
+        const rate = this.isUser ? Math.max(11, 15 * (this.sprintAgility ?? 1)) : 11;
         this.facing += clamp(delta, -rate * dt, rate * dt);
       }
     } else if (st === 'celebrate') {
@@ -826,6 +865,10 @@ export class Player {
         const rs = 1 + 0.035 * Math.sin(clock * 4.0);
         this.ring.scale.setScalar(rs);
         this.ring.rotation.y = clock * 0.35;
+      }
+      if (this.aimArrow) {
+        this.aimArrow.position.set(this.pos.x, 0.048, this.pos.y);
+        this.aimArrow.rotation.y = -(this.aimAngle ?? this.facing);
       }
     }
   }
