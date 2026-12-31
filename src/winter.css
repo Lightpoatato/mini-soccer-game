@@ -1,0 +1,83 @@
+/* ============================================================
+   Winter Cup event, shop and team skins
+   Loaded after style.css, so these rules extend the base UI.
+   ============================================================ */
+
+/* ============================================================ event + shop */
+.event-row { grid-template-columns: 1fr 1fr; }
+.shop-open { padding: 14px 20px; font-size: 13px; gap: 8px; }
+.coin-chip {
+  display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 900;
+  letter-spacing: 0.04em; color: #2a1a00; background: linear-gradient(100deg, #ffe08a, #ffb14d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5); white-space: nowrap;
+}
+.shop-modal { width: min(94vw, 820px); text-align: left; }
+.shop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shop-wallet {
+  font-size: 10.5px; font-weight: 900; letter-spacing: 0.16em; color: #8fb2d2; white-space: nowrap;
+  padding: 7px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.shop-wallet b { color: #ffd27a; font-size: 14px; letter-spacing: 0.04em; margin-left: 4px; }
+.shop-modal h2 { margin: 6px 0 12px; font-size: clamp(28px, 5.5vw, 44px); }
+.shop-tabs { grid-template-columns: repeat(3, 1fr); margin-bottom: 14px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+.shop-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.shop-card.is-equipped { border-color: rgba(60, 240, 216, 0.55); box-shadow: 0 0 0 1px rgba(60, 240, 216, 0.25) inset; }
+.shop-card.is-event { border-color: rgba(130, 196, 255, 0.4); background: rgba(70, 130, 190, 0.1); }
+.kit-preview {
+  position: relative; height: 74px; border-radius: 12px; overflow: hidden;
+  background: radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.16), transparent 60%), rgba(3, 8, 18, 0.7);
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.kit-preview span { display: block; border-radius: 6px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
+.kp-shirt { width: 36px; height: 40px; background: linear-gradient(180deg, var(--shirt) 0 72%, var(--accent) 72% 84%, var(--shirt) 84% 100%); border-radius: 10px 10px 6px 6px !important; }
+.kp-shorts { width: 24px; height: 22px; background: var(--shorts); align-self: flex-end; margin-bottom: 15px; }
+.kp-socks { width: 10px; height: 26px; background: var(--socks); align-self: flex-end; margin-bottom: 15px; border-radius: 4px !important; }
+.ball-preview {
+  height: 74px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.16), transparent 60%), rgba(3, 8, 18, 0.7);
+}
+.ball-preview i {
+  width: 42px; height: 42px; border-radius: 50%; display: block;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 16%, var(--ball-col) 42%, #1d365c 100%);
+  box-shadow: inset -5px -6px 10px rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.4);
+}
+.shop-name { font-size: 13px; font-weight: 900; letter-spacing: 0.03em; color: #fff; }
+.shop-blurb { font-size: 10.5px; line-height: 1.35; color: #9fb4cd; flex: 1 1 auto; }
+.shop-btn {
+  appearance: none; cursor: pointer; border: 0; border-radius: 10px; padding: 9px 8px; width: 100%;
+  font-size: 10.5px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #06131c;
+  background: linear-gradient(100deg, #ffd06a, #ff9a45); transition: transform 0.1s, filter 0.12s;
+}
+.shop-btn:hover { filter: brightness(1.08); }
+.shop-btn:active { transform: scale(0.97); }
+.shop-btn.equip { background: rgba(60, 240, 216, 0.2); color: #affff4; border: 1px solid rgba(60, 240, 216, 0.45); }
+.shop-btn.equipped { background: rgba(60, 240, 216, 0.14); color: #7ff5e7; border: 1px solid rgba(60, 240, 216, 0.3); cursor: default; }
+.shop-btn.event { background: rgba(120, 190, 255, 0.16); color: #cdeaff; border: 1px solid rgba(120, 190, 255, 0.35); cursor: default; font-size: 9.5px; }
+.shop-note { margin-top: 12px; text-align: center; }
+.hud.winter .scoreboard { border-color: rgba(160, 214, 255, 0.42); }
+.hud.winter .timer { color: #bfe9ff; }
+
+/* ============================================================ responsive */
+@media (max-width: 980px) {
+  .menu-actions .shop-open { flex: 1 1 100%; }
+  .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-modal { max-height: calc(100dvh - 20px); overflow-y: auto; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .menu-actions .shop-open { flex: 0 1 auto; padding: 12px 16px; font-size: 12px; border-radius: 13px; }
+  .shop-modal h2 { font-size: 26px; margin: 2px 0 8px; }
+  .shop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .kit-preview, .ball-preview { height: 46px; }
+  .shop-blurb { display: none; }
+  .shop-btn { padding: 7px 4px; font-size: 9px; }
+  .shop-note { display: none; }
+}
+@media (max-height: 560px) {
+  .shop-modal { width: min(96vw, 880px); }
+  .shop-modal .modal-actions { margin-top: 8px; }
+  .shop-modal .modal-actions .btn { padding: 9px 16px; }
+}
