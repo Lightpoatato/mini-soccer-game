@@ -8,7 +8,7 @@ Play the game in your browser: **https://lightpoatato.github.io/mini-soccer-game
 
 Pick **Winter Cup** in the menu for a snow-covered pitch, falling snow and frost team kits. Earn coins in matches and spend them in the **Shop** on new kits and ball skins.
 
-The match is shown in a side-on view: the pitch runs left to right. The camera follows the ball and the nearest player, so players are large on screen. The goals can move off screen. Open **SETTINGS** in the menu to pick the event, graphics quality and see the controls. When you pass, control moves to the receiving team mate. Press **Q** (or **SWITCH** on touch) to take another team mate.
+The match is shown in a side-on view: the pitch runs left to right. The camera is zoomed in and follows the ball and the nearest player, so the visible field is small and players are large on screen. The goals can move off screen. Open **SETTINGS** in the menu to pick the event, graphics quality and see the controls. When you pass, control moves to the receiving team mate. The ball path is tracked live: when the ball rolls loose or a pass goes astray, control moves to the team mate who can reach it first. With the ball, **KICK** and **PASS** are active. Without the ball, the same buttons become **SLIDE** and **SWITCH**.
 
 ## Run
 
@@ -53,9 +53,9 @@ The workflow builds with `npm ci` and `npm run build`, then deploys the `dist` f
 
 A 2:00 match of 11v11 (4-3-3). You start as the striker for **FLARE FC** (teal), with ten AI team mates and eleven AI opponents. You can switch to any home outfield player at any time: the switch picks the team mate nearest the ball. Most goals after 2:00 wins. A draw is possible.
 
-The camera is a side view. The pitch is horizontal on screen: your team attacks to the right, and the stick and keys move on screen (right is right, up is toward the far touchline). The camera is zoomed in to a narrow part of the pitch so players are easy to see. It pans along the pitch to follow the ball and the nearest player to the ball, and the goals can move off screen.
+The camera is a side view. The pitch is horizontal on screen: your team attacks to the right, and the stick and keys move on screen (right is right, up is toward the far touchline). The camera is zoomed in to a small part of the pitch so players are easy to see. It pans along the pitch to follow the ball and the nearest player to the ball, and it slides across the pitch width to keep the play in view. The goals can move off screen.
 
-Control switches to the team mate who receives your pass, and to any home team mate who wins the ball. You do not need to press SWITCH after a pass. Use SWITCH to pick another team mate when you do not have the ball.
+Control switches to the team mate who receives your pass, and to any home team mate who wins the ball. You do not need to press SWITCH after a pass. The ball path is predicted live from its speed, rolling friction and rebounds: when the ball rolls loose or a bad pass runs away, control moves to the team mate who can reach the predicted path first. Use SWITCH to pick another team mate when you do not have the ball.
 
 Kicks are physical: the boot must reach the ball during the swing. Dribble close, face the ball, and kick. A ball rolling away needs a faster stride; the player steps through the ball automatically.
 
@@ -64,26 +64,22 @@ Kicks are physical: the boot must reach the ball during the swing. Dribble close
 | Action | Keys |
 | --- | --- |
 | Move | `W A S D` or arrow keys |
-| Kick | `Space` (hold to charge power until contact) |
-| Pass / call for the ball | `F` or `X` |
-| Switch player | `Q` or `Tab` |
+| Kick (with the ball) | `Space` (hold to charge power until contact) |
+| Slide tackle (without the ball) | `Space` |
+| Pass (with the ball) | `F` or `X` |
+| Switch player (without the ball) | `F`, `X`, `Q` or `Tab` |
 | Sprint | `Shift` |
-| Slide tackle | `K` or `C` |
-| Jump / header | `E` or `J` |
 | Pause | `Esc` or `P` |
 | Start match from menu / end screen | `Enter` |
 
-The movement keys also set the kick and slide direction. Up on the stick aims toward the far touchline.
+The movement keys also set the kick and slide direction. Up on the stick aims toward the far touchline. There is no jump button and no call for a pass.
 
 ### Touch (phone / tablet)
 
 - **Joystick**: drag on the left half of the screen to move and aim. The joystick appears where your thumb lands.
-- **KICK**: tap to kick, or hold to charge power until contact.
-- **PASS**: pass to the marked team mate, or call for the ball.
-- **SWITCH**: take control of the team mate nearest the ball.
+- **KICK / SLIDE**: one button. With the ball it is **KICK**: tap to kick, or hold to charge power until contact. Without the ball it is **SLIDE**: lunge into a tackle.
+- **PASS / SWITCH**: one button. With the ball it is **PASS**: pass to the marked team mate. Without the ball it is **SWITCH**: take control of the team mate nearest the ball.
 - **SPRINT**: hold to run faster while stamina lasts.
-- **SLIDE**: lunge into a tackle.
-- **JUMP**: jump for a header.
 
 Touch controls and multi-touch (thumb on joystick plus action buttons) use Pointer Events and show automatically on touch devices.
 
@@ -124,7 +120,7 @@ src/main.js           Boot, loop, input, UI, quality handling
 src/game/constants.js Dimensions, quality presets, team data
 src/game/game.js      Match flow, contacts, cameras, celebrations
 src/game/wide-camera.js   Side-on camera that follows the ball and nearest player
-src/game/switch-player.js Player switching, auto switch on passes, ring, arrow and marker
+src/game/switch-player.js Player switching, live ball-path prediction, auto switch, ring, arrow and marker
 src/game/winter-game.js   Game subclass: team kits and Winter Cup weather
 src/game/player-kit.js    Kit colour swap for players
 src/game/ball.js      Ball physics and collisions
