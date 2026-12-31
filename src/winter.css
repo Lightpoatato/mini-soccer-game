@@ -71,8 +71,68 @@
 .act-btn.kick.slide-mode .act-key { font-size: 16px; }
 .act-btn.kick.slide-mode .charge-ring { display: none; }
 .act-btn.small.switch-mode .act-key { font-size: 9px; letter-spacing: 0.01em; }
-.hud.winter .scoreboard { border-color: rgba(160, 214, 255, 0.42); }
+/* ============================================================ live TV score bar (top left) */
+.hud-top {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  padding: calc(10px + var(--safe-t)) calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l));
+}
+.scoreboard.live-bar {
+  justify-self: auto; display: flex; align-items: center; gap: 2px; min-width: 0; max-width: calc(100vw - 84px);
+  height: 40px; padding: 0; text-align: left; border-radius: 11px; overflow: hidden; white-space: nowrap;
+  background: linear-gradient(90deg, rgba(5, 13, 26, 0.94), rgba(9, 21, 40, 0.9));
+  border: 1px solid rgba(150, 200, 255, 0.24);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.live-bar .sb-live {
+  display: inline-flex; align-items: center; gap: 5px; height: 100%; padding: 0 10px;
+  background: linear-gradient(100deg, #ff455f, #c51234); color: #fff;
+  font-size: 9.5px; font-weight: 900; letter-spacing: 0.12em;
+}
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: livePulse 1.2s ease-in-out infinite; }
+@keyframes livePulse { 50% { opacity: 0.35; } }
+.live-bar .team { font-size: 11.5px; letter-spacing: 0.1em; padding: 0 8px; }
+.live-bar .team.home { color: #9efff2; }
+.live-bar .team.away { color: #ffb5be; }
+.live-bar .team-dot { width: 6px; height: 6px; margin: 0 5px; }
+.live-bar .sb-score {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 70px; height: 100%;
+  padding: 0 9px; font-size: 22px; font-style: italic; line-height: 1;
+  background: rgba(0, 0, 0, 0.34); border-left: 1px solid rgba(255, 255, 255, 0.08); border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.live-bar .sb-score em { opacity: 0.5; font-size: 0.72em; }
+.live-bar .sb-event { font-size: 9px; font-weight: 800; letter-spacing: 0.14em; color: #9fbdd9; padding: 0 9px; }
+.live-bar .timer { margin: 0; padding: 0 10px 0 4px; font-size: 12px; letter-spacing: 0.12em; color: #ffd27a; }
+.live-bar .timer.low { color: #ff7081; }
+.hud.winter .scoreboard.live-bar { border-color: rgba(160, 214, 255, 0.42); }
 .hud.winter .timer { color: #bfe9ff; }
+
+@media (max-width: 760px) {
+  .live-bar .sb-event { display: none; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud-top {
+    display: flex; height: auto; align-items: flex-start; justify-content: space-between;
+    padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l));
+  }
+  .scoreboard.live-bar {
+    position: static; left: auto; top: auto; transform: none; width: auto; max-width: calc(100vw - 68px);
+    height: 34px; padding: 0; border-radius: 10px;
+  }
+  .live-bar .sb-live { padding: 0 8px; font-size: 8.5px; }
+  .live-bar .team { font-size: 10px; padding: 0 6px; letter-spacing: 0.08em; }
+  .live-bar .team-dot { width: 5px; height: 5px; margin: 0 4px; }
+  .live-bar .sb-score { min-width: 58px; font-size: 19px; padding: 0 7px; }
+  .live-bar .sb-event { display: none; }
+  .live-bar .timer { font-size: 10.5px; padding: 0 8px 0 3px; }
+  .icon-btn { width: 38px; height: 38px; border-radius: 11px; }
+  .hud.goal-flash .scoreboard { animation: scorePopBar 0.7s cubic-bezier(0.2, 1.5, 0.4, 1); }
+}
+@keyframes scorePopBar {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.07); box-shadow: 0 0 0 4px rgba(255, 177, 77, 0.35), 0 14px 34px rgba(0, 0, 0, 0.45); }
+  100% { transform: scale(1); }
+}
 
 /* ============================================================ responsive */
 @media (max-width: 980px) {

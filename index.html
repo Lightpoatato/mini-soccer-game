@@ -17,14 +17,13 @@
   <!-- ============================== HUD ============================== -->
   <div id="hud" class="hud">
     <div class="hud-top">
-      <div class="brand-chip">FLARE FC <span id="brand-event">NIGHT LEAGUE</span></div>
-      <div class="scoreboard">
-        <div class="sb-row">
-          <div class="team home"><i class="team-dot"></i>FLARE</div>
-          <div class="sb-score"><span id="score-home">0</span><em>:</em><span id="score-away">0</span></div>
-          <div class="team away">RIVALS<i class="team-dot"></i></div>
-        </div>
-        <div class="timer" id="timer">2:00</div>
+      <div id="scorebar" class="scoreboard live-bar" aria-label="Scoreboard">
+        <span class="sb-live"><i class="live-dot"></i>LIVE</span>
+        <span class="team home"><i class="team-dot"></i>FLARE</span>
+        <span class="sb-score"><span id="score-home">0</span><em>:</em><span id="score-away">0</span></span>
+        <span class="team away">RIVALS<i class="team-dot"></i></span>
+        <span class="sb-event" id="brand-event">NIGHT LEAGUE</span>
+        <span class="timer" id="timer">2:00</span>
       </div>
       <button id="btn-pause" class="icon-btn" aria-label="Pause game">
         <span></span><span></span>
