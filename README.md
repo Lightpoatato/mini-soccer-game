@@ -1,12 +1,14 @@
-# Flare FC · Night League 3v3
+# Flare FC · Night League 11v11
 
-A self-contained 3v3 football mini game that runs in the browser. It uses Vite and Three.js. All art is generated in code: textures, stadium, crowd, ball, sky, HDR environment, and effects. There are no external images, fonts, or audio files.
+A self-contained 11v11 football game that runs in the browser. It uses Vite and Three.js. All art is generated in code: textures, stadium, crowd, ball, sky, HDR environment, and effects. There are no external images, fonts, or audio files.
 
 ## Play now
 
 Play the game in your browser: **https://lightpoatato.github.io/mini-soccer-game/**
 
 Pick **Winter Cup** in the menu for a snow-covered pitch, falling snow and frost team kits. Earn coins in matches and spend them in the **Shop** on new kits and ball skins.
+
+The match is shown in a wide side-on view: the pitch runs left to right, with both goals in view. Press **Q** (or **SWITCH** on touch) to take control of the team mate nearest the ball.
 
 ## Run
 
@@ -49,7 +51,9 @@ The workflow builds with `npm ci` and `npm run build`, then deploys the `dist` f
 
 ## How to play
 
-A 2:00 match of 3v3. You are the striker for **FLARE FC** (teal). Two AI teammates (a midfielder and a goalkeeper) and two AI outfield opponents with a goalkeeper play with you. Most goals after 2:00 wins. A draw is possible.
+A 2:00 match of 11v11 (4-3-3). You start as the striker for **FLARE FC** (teal), with ten AI team mates and eleven AI opponents. You can switch to any home outfield player at any time: the switch picks the team mate nearest the ball. Most goals after 2:00 wins. A draw is possible.
+
+The camera is a wide side view. The pitch is horizontal on screen: your team attacks to the right, and the stick and keys move on screen (right is right, up is toward the far touchline).
 
 Kicks are physical: the boot must reach the ball during the swing. Dribble close, face the ball, and kick. A ball rolling away needs a faster stride; the player steps through the ball automatically.
 
@@ -59,17 +63,23 @@ Kicks are physical: the boot must reach the ball during the swing. Dribble close
 | --- | --- |
 | Move | `W A S D` or arrow keys |
 | Kick | `Space` (hold to charge power until contact) |
-| Slide tackle | `Shift` or `K` |
+| Pass / call for the ball | `F` or `X` |
+| Switch player | `Q` or `Tab` |
+| Sprint | `Shift` |
+| Slide tackle | `K` or `C` |
 | Jump / header | `E` or `J` |
 | Pause | `Esc` or `P` |
 | Start match from menu / end screen | `Enter` |
 
-The movement keys also set the kick and slide direction.
+The movement keys also set the kick and slide direction. Up on the stick aims toward the far touchline.
 
 ### Touch (phone / tablet)
 
 - **Joystick**: drag on the left half of the screen to move and aim. The joystick appears where your thumb lands.
 - **KICK**: tap to kick, or hold to charge power until contact.
+- **PASS**: pass to the marked team mate, or call for the ball.
+- **SWITCH**: take control of the team mate nearest the ball.
+- **SPRINT**: hold to run faster while stamina lasts.
 - **SLIDE**: lunge into a tackle.
 - **JUMP**: jump for a header.
 
@@ -82,7 +92,7 @@ Touch controls and multi-touch (thumb on joystick plus action buttons) use Point
 - **Dribbling**: body touches push the ball ahead of a runner.
 - **Tackling**: slides hit the ball or an opponent. A fouled opponent stumbles and the ball can pop loose.
 - **Player collisions**: body collisions separate players (sliding players pass through to let the tackle check run).
-- **AI**: dribbles, passes, shoots at the open corner, clears danger, supports, marks, slides, and jumps for headers. The home midfielder tries to feed you when you are ahead.
+- **AI**: plays as a team. Players press the ball, cover for each other, mark runners and keep the 4-3-3 shape. With the ball they lead passes into space, make runs, cross from wide areas, recycle possession in the opponent half, shoot at the open corner and clear danger. Goalkeepers pass short to open team mates or clear long upfield.
 - **Goal sequence**: slow motion, a close orbit camera on the scorer, scorer and teammates celebrate, confetti and crowd sparkles, then kickoff.
 - **End screen**: win, lose, or draw with final score. Play again or return to the main menu.
 
@@ -111,9 +121,14 @@ src/style.css         UI and responsive layout
 src/main.js           Boot, loop, input, UI, quality handling
 src/game/constants.js Dimensions, quality presets, team data
 src/game/game.js      Match flow, contacts, cameras, celebrations
+src/game/wide-camera.js   Wide side-on camera (pitch horizontal on screen)
+src/game/switch-player.js Player switching, selector ring, arrow and marker
+src/game/winter-game.js   Game subclass: team kits and Winter Cup weather
+src/game/player-kit.js    Kit colour swap for players
 src/game/ball.js      Ball physics and collisions
 src/game/player.js    Player rig, animation, and state machine
-src/game/ai.js        Goalkeeper and outfield AI
+src/game/ai.js        Team AI: decisions, pressing, shape
+src/game/ai-utils.js  AI helpers: interception, passes, formation, marking
 src/core/textures.js  Procedural textures and noise
 src/core/environment.js  Sky, HDR environment, lights, floodlights
 src/core/reflection.js   Planar reflection for the pitch
