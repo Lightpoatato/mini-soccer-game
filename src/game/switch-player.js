@@ -1,14 +1,17 @@
 // Player switching for the home team. Every home outfield player gets a gold
-// aim arrow and a teal selector ring. Switch control (Q / Tab / SWITCH button)
-// to the team mate nearest the ball. Control also moves to the receiving team
-// mate after a pass, and to a home team mate who wins the ball. A floating teal
-// marker shows the player you control.
+// aim arrow and a teal selector ring. A floating teal marker shows the player
+// you control. The ball path is predicted live: when the ball rolls loose or a
+// pass goes astray, control moves to the team mate who can reach the ball first.
 import * as THREE from 'three';
 import { FIELD } from './constants.js';
 import { Game } from './game.js';
 
 const GEO = {};
 let sharedMat = null;
+
+const BALL_REACH = 1.6; // how close the user must be to the ball to hold it
+const INTERCEPT_SPEED = 6.9; // run speed used to test who reaches the ball first
+const INTERCEPT_REACH = 0.62; // leg and body reach when taking the ball
 
 function sharedMaterials() {
   if (sharedMat) return sharedMat;
@@ -139,13 +142,37 @@ Game.prototype._setUser = function (p) {
   return p;
 };
 
+// True when the controlled player is on the ball: close, low, the ball is free
+// to play, and no other player is nearer to it.
+export function userHasBall(game) {
+  const u = game.user, b = game.ball;
+  if (!u || !b) return false;
+  if (b.pos.y > 1.15 || b.kickLock > 0.06) return false;
+  const d = Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.y);
+  if (d > BALL_REACH) return false;
+  const all = game.all || [...game.home, ...game.away];
+  let nearD = 1e9;
+  for (const p of all) {
+    if (p.state === 'celebrate' || p.state === 'stumble') continue;
+    const pd = Math.hypot(p.pos.x - b.pos.x, p.pos.y - b.pos.z);
+    if (pd < nearD) nearD = pd;
+  }
+  return d <= nearD + 0.08;
+}
+
+Game.prototype.userHasBallNow = function () {
+  return userHasBall(this);
+};
+
 // Switch to the home outfield player nearest the ball. Passing an index picks
-// that player directly (used by tests and callers that know the squad).
+// that player directly (used by tests and callers that know the squad). When
+// the user holds the ball this does nothing: the button is PASS then.
 Game.prototype.switchPlayer = function (explicitIndex) {
   if (this.phase !== 'play' && this.phase !== 'kickoff') return null;
   if (explicitIndex != null && this.home[explicitIndex] && !this.home[explicitIndex].isKeeper) {
     return this._setUser(this.home[explicitIndex]);
   }
+  if (userHasBall(this)) return null;
   const cur = this.user;
   const bx = this.ball.pos.x, bz = this.ball.pos.z;
   let best = null, bestD = 1e9;
@@ -156,6 +183,8 @@ Game.prototype.switchPlayer = function (explicitIndex) {
     if (d < bestD) { bestD = d; best = p; }
   }
   if (!best) return null;
+  this._switchLock = 1.1; // let the player stay on the chosen man for a moment
+  this._autoSwitchHold = 0.25;
   return this._setUser(best);
 };
 
@@ -165,10 +194,20 @@ for (const method of ['startMatch', 'enterMenu']) {
   Game.prototype[method] = function (...args) {
     const res = base.apply(this, args);
     this._autoSwitchTo = null;
+    this._switchLock = 0;
+    this._autoSwitchHold = 0;
     this._setUser(this.home[0]);
     return res;
   };
 }
+
+// A pass only works with the ball at the user's feet. There is no call for a
+// pass: without the ball this action is SWITCH, handled by the caller.
+Game.prototype.requestPass = function () {
+  if (this.phase !== 'play') return;
+  this.callTimer = 0;
+  if (userHasBall(this)) this.pending.pass = true;
+};
 
 // Auto switch: after the user makes a pass, control goes to the intended team
 // mate. When a home team mate wins or receives the ball, control goes to that
@@ -182,40 +221,145 @@ Game.prototype._userPass = function (p, target, ...rest) {
   return res;
 };
 
-function updateAutoSwitch(game) {
-  if (game.phase !== 'play') { game._autoSwitchTo = null; return; }
-  const u = game.user;
-  if (!u) return;
-  if (game._autoSwitchTo) {
-    const target = game._autoSwitchTo;
-    game._autoSwitchTo = null;
-    if (target !== game.user && !target.isKeeper && game.home.includes(target)) {
-      game._setUser(target);
+// Predict the ball path for the next seconds with rolling friction, gravity,
+// bounces and board rebounds. Returns points at fixed time steps.
+function predictBallPath(ball, maxT = 1.8, step = 0.09) {
+  let x = ball.pos.x, y = ball.pos.y, z = ball.pos.z;
+  let vx = ball.vel.x, vy = ball.vel.y, vz = ball.vel.z;
+  const R = FIELD.BALL_R, G = FIELD.GRAVITY;
+  const pts = [];
+  for (let t = step; t <= maxT + 1e-6; t += step) {
+    vy -= G * step;
+    y += vy * step;
+    if (y < R) {
+      y = R;
+      vy = vy < -1.4 ? -vy * 0.62 : 0;
     }
-    return;
+    const sp = Math.hypot(vx, vz);
+    if (sp > 1e-4) {
+      const drag = (y > R + 0.05 ? 0.06 : 1.12) * step; // rolling friction on the ground
+      const k = Math.max(0, sp - drag) / sp;
+      vx *= k; vz *= k;
+    }
+    x += vx * step;
+    z += vz * step;
+    if (Math.abs(z) > FIELD.BALL_WALL_Z) {
+      z = Math.sign(z) * FIELD.BALL_WALL_Z;
+      vz *= -0.56;
+    }
+    if (Math.abs(x) > FIELD.BALL_WALL_X) {
+      x = Math.sign(x) * FIELD.BALL_WALL_X;
+      vx *= -0.56;
+    }
+    pts.push({ t, x, z, y });
   }
+  return pts;
+}
+
+// Earliest time a player at (px, pz) can meet the predicted ball path.
+function interceptFor(px, pz, pts, speed = INTERCEPT_SPEED) {
+  for (const pt of pts) {
+    if (pt.y > 1.6) continue;
+    const reach = speed * Math.max(0, pt.t - 0.12) + INTERCEPT_REACH;
+    if (Math.hypot(pt.x - px, pt.z - pz) <= reach) return { t: pt.t, x: pt.x, z: pt.z };
+  }
+  return null;
+}
+
+// Home outfield player who can reach the predicted ball first.
+function pickInterceptor(game, pts) {
+  let best = null, bestT = 1e9;
+  for (const p of game.home) {
+    if (p.isKeeper) continue;
+    if (p.state === 'slide' || p.state === 'stumble' || p.state === 'celebrate') continue;
+    const hit = interceptFor(p.pos.x, p.pos.y, pts);
+    if (!hit) continue;
+    const t = hit.t + (p === game.user ? 0.05 : 0); // keep the current man on ties
+    if (t < bestT) { bestT = t; best = { player: p, t: hit.t, hit }; }
+  }
+  return best;
+}
+
+// Home team mate who currently has the ball under control.
+function homeOnBall(game) {
   const b = game.ball;
-  if (!b) return;
-  // The user has the ball at their feet: keep control.
-  const userD = Math.hypot(u.pos.x - b.pos.x, u.pos.y - b.pos.z);
-  if (userD < 1.35 && b.pos.y < 1.12) return;
-  // Only follow home possession once the ball is free to be played.
-  if (b.lastTouchTeam !== 0 || b.kickLock > 0.02) return;
-  let owner = null, ownerD = 1e9;
+  if (!b || b.pos.y > 1.15 || b.kickLock > 0.03 || b.lastTouchTeam !== 0) return null;
+  let best = null, bestD = 1.15;
   for (const p of game.home) {
     if (p.isKeeper || p.state === 'slide' || p.state === 'stumble' || p.state === 'celebrate') continue;
     const d = Math.hypot(p.pos.x - b.pos.x, p.pos.y - b.pos.z);
-    if (d < ownerD) { ownerD = d; owner = p; }
+    if (d < bestD) { bestD = d; best = p; }
   }
-  if (owner && owner !== u && ownerD < 1.15 && b.pos.y < 1.15) {
-    game._setUser(owner);
+  return best;
+}
+
+function updateAutoSwitch(game, dt) {
+  game._switchLock = Math.max(0, (game._switchLock || 0) - dt);
+  game._autoSwitchHold = Math.max(0, (game._autoSwitchHold || 0) - dt);
+  if (game.phase !== 'play') { game._autoSwitchTo = null; return; }
+  const u = game.user;
+  if (!u) return;
+  const b = game.ball;
+  if (!b) return;
+  if (game._autoSwitchTo) {
+    const target = game._autoSwitchTo;
+    game._autoSwitchTo = null;
+    if (target !== u && !target.isKeeper && game.home.includes(target)) {
+      game._setUser(target);
+      game._autoSwitchHold = 0.35;
+    }
+    return;
+  }
+  // The user has the ball at their feet: keep control.
+  if (userHasBall(game)) return;
+  if (game._switchLock > 0) return;
+  // A home team mate is on the ball: take that player.
+  const owner = homeOnBall(game);
+  if (owner && owner !== u) {
+    if (game._autoSwitchHold <= 0) {
+      game._setUser(owner);
+      game._autoSwitchHold = 0.3;
+    }
+    return;
+  }
+  if (game._autoSwitchHold > 0) return;
+
+  // Find who is closest to the ball right now.
+  const all = game.all || [...game.home, ...game.away];
+  let near = null, nearD = 1e9;
+  for (const p of all) {
+    if (p.isKeeper) continue;
+    const d = Math.hypot(p.pos.x - b.pos.x, p.pos.y - b.pos.z);
+    if (d < nearD) { nearD = d; near = p; }
+  }
+  const controlled = near && nearD < 1.2 && b.pos.y < 1.2 && b.kickLock <= 0.03;
+  if (controlled && near.team === 0 && near !== u) {
+    game._setUser(near);
+    game._autoSwitchHold = 0.3;
+    return;
+  }
+  // An opponent has the ball: stay on the user until the ball comes loose.
+  if (controlled && near.team === 1) return;
+
+  // Loose ball, rolling ball or a bad pass: predict the path live and take the
+  // home player who can meet the ball first, so the user can run and grab it.
+  const pts = predictBallPath(b, 1.8, 0.09);
+  const best = pickInterceptor(game, pts);
+  if (!best || best.player === u) return;
+  const userHit = interceptFor(u.pos.x, u.pos.y, pts);
+  const sooner = !userHit || best.t + 0.12 < userHit.t;
+  if (best.t <= 1.45 && sooner) {
+    game._setUser(best.player);
+    game._autoSwitchHold = 0.4;
   }
 }
 
 const baseStep = Game.prototype.step;
 Game.prototype.step = function (dt) {
   const res = baseStep.call(this, dt);
-  updateAutoSwitch(this);
+  updateAutoSwitch(this, dt);
+  this.callTimer = 0; // the call-for-pass action is removed
+  this.userHasBall = userHasBall(this);
   return res;
 };
 

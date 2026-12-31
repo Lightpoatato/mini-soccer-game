@@ -1,5 +1,5 @@
 // Side-on match camera. The pitch runs left to right on screen. The camera is
-// zoomed in to a narrower slice of the pitch so players are easy to see, and it
+// zoomed in to a narrow slice of the pitch so players are easy to see, and it
 // pans along the pitch to follow the ball and the nearest player to the ball.
 // The goals can move off screen. The goal celebration keeps its close-up cut,
 // and the menu keeps its slow orbit.
@@ -9,8 +9,10 @@ import { clamp } from '../core/textures.js';
 
 const CAM = { y: 36, z: 74 };
 const LOOK = { y: 0, z: 12 };
-const FOV = 25; // vertical FOV in degrees: fits the pitch width (short side) on screen
+const FOV = 20; // vertical FOV in degrees: zoomed in so the field looks small and players are big
 const BALL_WEIGHT = 0.65; // share of the focus that follows the ball; the rest follows the nearest player
+const Z_FOLLOW = 0.6; // how much the view slides across the pitch width with the play
+const Z_LIMIT = 10; // deepest slide toward either touchline
 
 Game.prototype._updateCamera = function (dtReal) {
   const cam = this.camera;
@@ -31,7 +33,7 @@ Game.prototype._updateCamera = function (dtReal) {
   } else {
     fov = FOV;
     const ball = this.ball;
-    let focusX = 0;
+    let focusX = 0, focusZ = 0;
     if (ball) {
       const all = this.all || [...this.home, ...this.away];
       let near = null, nearD = 1e9;
@@ -40,16 +42,19 @@ Game.prototype._updateCamera = function (dtReal) {
         const d = dx * dx + dz * dz;
         if (d < nearD) { nearD = d; near = p; }
       }
-      const bx = ball.pos.x;
+      const bx = ball.pos.x, bz = ball.pos.z;
       const nx = near ? near.pos.x : bx;
+      const nz = near ? near.pos.y : bz;
       focusX = bx * BALL_WEIGHT + nx * (1 - BALL_WEIGHT);
+      focusZ = bz * BALL_WEIGHT + nz * (1 - BALL_WEIGHT);
       // small lead so the view opens up in the direction of travel
       focusX += clamp(ball.vel.x * 0.16, -2.2, 2.2);
     }
     const limit = FIELD.PLAYER_WALL_X - 1;
     const anchorX = clamp(focusX, -limit, limit);
-    px = anchorX; py = CAM.y; pz = CAM.z;
-    lx = anchorX; ly = LOOK.y; lz = LOOK.z;
+    const zOff = clamp(focusZ * Z_FOLLOW, -Z_LIMIT, Z_LIMIT);
+    px = anchorX; py = CAM.y; pz = CAM.z + zOff;
+    lx = anchorX; ly = LOOK.y; lz = LOOK.z + zOff;
     damp = 4.4;
     if (this.phase === 'kickoff') damp = 3.2;
   }

@@ -58,16 +58,19 @@
 .shop-btn.equipped { background: rgba(60, 240, 216, 0.14); color: #7ff5e7; border: 1px solid rgba(60, 240, 216, 0.3); cursor: default; }
 .shop-btn.event { background: rgba(120, 190, 255, 0.16); color: #cdeaff; border: 1px solid rgba(120, 190, 255, 0.35); cursor: default; font-size: 9.5px; }
 .shop-note { margin-top: 12px; text-align: center; }
-/* ============================================================ switch player button */
-.act-btn.switch {
-  width: 56px; height: 56px; left: 198px; top: 4px;
+/* ============================================================ context action buttons */
+/* KICK turns into SLIDE and PASS turns into SWITCH when the user has no ball. */
+.act-btn.kick.slide-mode,
+.act-btn.pass.switch-mode {
   background: radial-gradient(circle at 36% 28%, rgba(180, 140, 255, 0.95) 0%, rgba(104, 72, 210, 0.95) 62%, rgba(62, 36, 140, 0.96) 100%);
   border-color: rgba(220, 205, 255, 0.62); color: #f7f1ff;
   box-shadow: 0 10px 24px rgba(108, 74, 220, 0.38), inset 0 2px 0 rgba(255, 255, 255, 0.34);
 }
-.act-btn.switch .act-key { font-size: 8.5px; letter-spacing: 0.02em; }
-.act-btn.switch small { color: rgba(238, 228, 255, 0.78); }
-.act-btn.switch.pressed { transform: scale(0.92); filter: brightness(1.12); }
+.act-btn.kick.slide-mode small,
+.act-btn.pass.switch-mode small { color: rgba(238, 228, 255, 0.78); }
+.act-btn.kick.slide-mode .act-key { font-size: 16px; }
+.act-btn.kick.slide-mode .charge-ring { display: none; }
+.act-btn.small.switch-mode .act-key { font-size: 9px; letter-spacing: 0.01em; }
 .hud.winter .scoreboard { border-color: rgba(160, 214, 255, 0.42); }
 .hud.winter .timer { color: #bfe9ff; }
 
