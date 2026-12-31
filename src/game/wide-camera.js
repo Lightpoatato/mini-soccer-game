@@ -1,24 +1,16 @@
-// Wide broadcast camera. The pitch runs left-right on screen: the camera sits
-// high on the +Z side (side stand) and looks across the full 105 m length, so
-// the whole field, both goals and all 22 players are in view. Home attacks to
-// the right. The goal celebration keeps its close-up cut, and the menu keeps
-// its slow orbit.
+// Side-on match camera. The pitch runs left to right on screen. The camera is
+// zoomed in to a narrower slice of the pitch so players are easy to see, and it
+// pans along the pitch to follow the ball and the nearest player to the ball.
+// The goals can move off screen. The goal celebration keeps its close-up cut,
+// and the menu keeps its slow orbit.
 import { FIELD } from './constants.js';
 import { Game } from './game.js';
 import { clamp } from '../core/textures.js';
 
-const CAM = { x: 0, y: 56, z: 58 };
-const LOOK = { x: 0, y: 0, z: 8 };
-const DIST = Math.hypot(CAM.y - LOOK.y, CAM.z - LOOK.z);
-
-// Vertical FOV in degrees that fits the full pitch length across the screen
-// width. It is clamped so the full 68 m pitch depth also stays in view on very
-// wide screens.
-function wideFov(aspect) {
-  const tanHalfH = (FIELD.HALF_X + 2.5) / DIST;
-  const fromWidth = 2 * Math.atan(tanHalfH / Math.max(0.5, aspect)) * 180 / Math.PI;
-  return clamp(fromWidth, 40, 66);
-}
+const CAM = { y: 36, z: 74 };
+const LOOK = { y: 0, z: 12 };
+const FOV = 25; // vertical FOV in degrees: fits the pitch width (short side) on screen
+const BALL_WEIGHT = 0.65; // share of the focus that follows the ball; the rest follows the nearest player
 
 Game.prototype._updateCamera = function (dtReal) {
   const cam = this.camera;
@@ -37,17 +29,28 @@ Game.prototype._updateCamera = function (dtReal) {
     lx = s.pos.x; ly = 0.95 + s.airY * 0.4; lz = s.pos.y;
     fov = 44; damp = 6.5;
   } else {
-    // Side-on wide view. On narrow windows the camera pans a little with the
-    // ball so the action stays inside the frame.
-    const aspect = cam.aspect || 1.6;
-    fov = wideFov(aspect);
-    const halfW = DIST * Math.tan(fov * Math.PI / 360) * aspect;
-    const followMax = Math.max(0, (FIELD.HALF_X + 3.0) - halfW);
-    const ballX = this.ball ? clamp(this.ball.pos.x, -FIELD.PLAYER_WALL_X, FIELD.PLAYER_WALL_X) : 0;
-    const anchorX = clamp(ballX, -followMax, followMax);
-    px = anchorX + CAM.x; py = CAM.y; pz = CAM.z;
-    lx = anchorX + LOOK.x; ly = LOOK.y; lz = LOOK.z;
-    damp = 5.5;
+    fov = FOV;
+    const ball = this.ball;
+    let focusX = 0;
+    if (ball) {
+      const all = this.all || [...this.home, ...this.away];
+      let near = null, nearD = 1e9;
+      for (const p of all) {
+        const dx = p.pos.x - ball.pos.x, dz = p.pos.y - ball.pos.z;
+        const d = dx * dx + dz * dz;
+        if (d < nearD) { nearD = d; near = p; }
+      }
+      const bx = ball.pos.x;
+      const nx = near ? near.pos.x : bx;
+      focusX = bx * BALL_WEIGHT + nx * (1 - BALL_WEIGHT);
+      // small lead so the view opens up in the direction of travel
+      focusX += clamp(ball.vel.x * 0.16, -2.2, 2.2);
+    }
+    const limit = FIELD.PLAYER_WALL_X - 1;
+    const anchorX = clamp(focusX, -limit, limit);
+    px = anchorX; py = CAM.y; pz = CAM.z;
+    lx = anchorX; ly = LOOK.y; lz = LOOK.z;
+    damp = 4.4;
     if (this.phase === 'kickoff') damp = 3.2;
   }
   if (this.camSnap) {

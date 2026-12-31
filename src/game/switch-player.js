@@ -1,13 +1,13 @@
 // Player switching for the home team. Every home outfield player gets a gold
 // aim arrow and a teal selector ring. Switch control (Q / Tab / SWITCH button)
-// to the team mate nearest the ball. A floating teal marker shows the player
-// you control, which is easy to spot in the wide camera.
+// to the team mate nearest the ball. Control also moves to the receiving team
+// mate after a pass, and to a home team mate who wins the ball. A floating teal
+// marker shows the player you control.
 import * as THREE from 'three';
 import { FIELD } from './constants.js';
 import { Game } from './game.js';
 
 const GEO = {};
-const MAT = {};
 let sharedMat = null;
 
 function sharedMaterials() {
@@ -164,10 +164,60 @@ for (const method of ['startMatch', 'enterMenu']) {
   const base = Game.prototype[method];
   Game.prototype[method] = function (...args) {
     const res = base.apply(this, args);
+    this._autoSwitchTo = null;
     this._setUser(this.home[0]);
     return res;
   };
 }
+
+// Auto switch: after the user makes a pass, control goes to the intended team
+// mate. When a home team mate wins or receives the ball, control goes to that
+// player too, so the user never has to press SWITCH after a pass.
+const baseUserPass = Game.prototype._userPass;
+Game.prototype._userPass = function (p, target, ...rest) {
+  const res = baseUserPass.call(this, p, target, ...rest);
+  if (p === this.user && target && target !== this.user && !target.isKeeper) {
+    this._autoSwitchTo = target;
+  }
+  return res;
+};
+
+function updateAutoSwitch(game) {
+  if (game.phase !== 'play') { game._autoSwitchTo = null; return; }
+  const u = game.user;
+  if (!u) return;
+  if (game._autoSwitchTo) {
+    const target = game._autoSwitchTo;
+    game._autoSwitchTo = null;
+    if (target !== game.user && !target.isKeeper && game.home.includes(target)) {
+      game._setUser(target);
+    }
+    return;
+  }
+  const b = game.ball;
+  if (!b) return;
+  // The user has the ball at their feet: keep control.
+  const userD = Math.hypot(u.pos.x - b.pos.x, u.pos.y - b.pos.z);
+  if (userD < 1.35 && b.pos.y < 1.12) return;
+  // Only follow home possession once the ball is free to be played.
+  if (b.lastTouchTeam !== 0 || b.kickLock > 0.02) return;
+  let owner = null, ownerD = 1e9;
+  for (const p of game.home) {
+    if (p.isKeeper || p.state === 'slide' || p.state === 'stumble' || p.state === 'celebrate') continue;
+    const d = Math.hypot(p.pos.x - b.pos.x, p.pos.y - b.pos.z);
+    if (d < ownerD) { ownerD = d; owner = p; }
+  }
+  if (owner && owner !== u && ownerD < 1.15 && b.pos.y < 1.15) {
+    game._setUser(owner);
+  }
+}
+
+const baseStep = Game.prototype.step;
+Game.prototype.step = function (dt) {
+  const res = baseStep.call(this, dt);
+  updateAutoSwitch(this);
+  return res;
+};
 
 // Keep the floating marker above the controlled player and update the arrow
 // visibility through the base aim visual update.

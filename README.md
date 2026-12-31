@@ -8,7 +8,7 @@ Play the game in your browser: **https://lightpoatato.github.io/mini-soccer-game
 
 Pick **Winter Cup** in the menu for a snow-covered pitch, falling snow and frost team kits. Earn coins in matches and spend them in the **Shop** on new kits and ball skins.
 
-The match is shown in a wide side-on view: the pitch runs left to right, with both goals in view. Press **Q** (or **SWITCH** on touch) to take control of the team mate nearest the ball.
+The match is shown in a side-on view: the pitch runs left to right. The camera follows the ball and the nearest player, so players are large on screen. The goals can move off screen. Open **SETTINGS** in the menu to pick the event, graphics quality and see the controls. When you pass, control moves to the receiving team mate. Press **Q** (or **SWITCH** on touch) to take another team mate.
 
 ## Run
 
@@ -53,7 +53,9 @@ The workflow builds with `npm ci` and `npm run build`, then deploys the `dist` f
 
 A 2:00 match of 11v11 (4-3-3). You start as the striker for **FLARE FC** (teal), with ten AI team mates and eleven AI opponents. You can switch to any home outfield player at any time: the switch picks the team mate nearest the ball. Most goals after 2:00 wins. A draw is possible.
 
-The camera is a wide side view. The pitch is horizontal on screen: your team attacks to the right, and the stick and keys move on screen (right is right, up is toward the far touchline).
+The camera is a side view. The pitch is horizontal on screen: your team attacks to the right, and the stick and keys move on screen (right is right, up is toward the far touchline). The camera is zoomed in to a narrow part of the pitch so players are easy to see. It pans along the pitch to follow the ball and the nearest player to the ball, and the goals can move off screen.
+
+Control switches to the team mate who receives your pass, and to any home team mate who wins the ball. You do not need to press SWITCH after a pass. Use SWITCH to pick another team mate when you do not have the ball.
 
 Kicks are physical: the boot must reach the ball during the swing. Dribble close, face the ball, and kick. A ball rolling away needs a faster stride; the player steps through the ball automatically.
 
@@ -98,7 +100,7 @@ Touch controls and multi-touch (thumb on joystick plus action buttons) use Point
 
 ## Graphics quality
 
-Choose **Auto**, **Low**, **Medium**, or **High** in the menu or the pause modal. The setting is saved in `localStorage` as `flare-quality`. Auto picks Medium on touch devices and High on desktop.
+Open **SETTINGS** from the main menu or the pause modal to choose the event, **Auto**, **Low**, **Medium**, or **High** graphics quality, and to read the controls. The quality setting is saved in `localStorage` as `flare-quality`. Auto picks Medium on touch devices and High on desktop.
 
 Lower settings reduce pixel ratio, shadow map size, GTAO, reflection resolution, MSAA, particle counts, and turn some post effects off.
 
@@ -121,8 +123,8 @@ src/style.css         UI and responsive layout
 src/main.js           Boot, loop, input, UI, quality handling
 src/game/constants.js Dimensions, quality presets, team data
 src/game/game.js      Match flow, contacts, cameras, celebrations
-src/game/wide-camera.js   Wide side-on camera (pitch horizontal on screen)
-src/game/switch-player.js Player switching, selector ring, arrow and marker
+src/game/wide-camera.js   Side-on camera that follows the ball and nearest player
+src/game/switch-player.js Player switching, auto switch on passes, ring, arrow and marker
 src/game/winter-game.js   Game subclass: team kits and Winter Cup weather
 src/game/player-kit.js    Kit colour swap for players
 src/game/ball.js      Ball physics and collisions
