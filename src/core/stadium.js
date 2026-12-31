@@ -1,5 +1,6 @@
-// Stadium dressing: wet reflective pitch, LED ad boards, goals + nets, terraced
-// stands with a procedural crowd texture and instanced 3D fans, corner flags.
+// Stadium dressing: wet reflective pitch, open runoff apron, technical areas,
+// team dugouts with chairs, goals + nets, terraced stands with a procedural
+// crowd texture and instanced 3D fans, corner flags.
 import * as THREE from 'three';
 import { FIELD } from '../game/constants.js';
 import { patchPitchReflection } from './reflection.js';
@@ -107,50 +108,101 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
   pitch.layers.set(1); // not rendered into the planar reflection, but visible to main camera and AO
   stadium.add(pitch);
 
-  // small ring of slightly raised, lighter runoff turf? kept simple: pitch texture handles stripes.
-
-  // ------------------------------------------------------------------ LED boards
-  const adMat = new THREE.MeshStandardMaterial({
-    map: textures.ads, emissiveMap: textures.ads, emissive: 0xffffff, emissiveIntensity: 1.15,
-    roughness: 0.35, metalness: 0.15,
-  });
-  const housingMat = new THREE.MeshStandardMaterial({ color: 0x09111f, roughness: 0.5, metalness: 0.45 });
-  const addBoardPlane = (length, height, center, yaw, uvScale) => {
-    const g = new THREE.PlaneGeometry(length, height);
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * uvScale);
-    const m = new THREE.Mesh(g, adMat);
-    m.position.copy(center);
-    m.rotation.y = yaw;
+  // ------------------------------------------------------------------ open runoff apron (out of bounds)
+  // No cage boards: the pitch sits in an open runoff track. The ball can leave
+  // the field over the lines, where throw-ins, corners and goal kicks restart play.
+  const runoff = FIELD.RUNOFF || 4.2;
+  const apronMat = new THREE.MeshStandardMaterial({ color: 0x173f46, roughness: 0.82, metalness: 0.02, envMapIntensity: 0.35 });
+  const apronY = 0.012;
+  const addApron = (w, d, x, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), apronMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, apronY, z);
+    m.receiveShadow = true;
+    m.layers.set(1);
     stadium.add(m);
   };
-  const bLen = FIELD.BOARD_X * 2, bH = 0.86, bY = 0.5;
+  const innerX = FIELD.HALF_X + 0.12, innerZ = FIELD.HALF_Z + 0.12;
+  const outerX = FIELD.HALF_X + runoff, outerZ = FIELD.HALF_Z + runoff;
   for (const s of [-1, 1]) {
-    // housing just outside the playing enclosure
-    const box = new THREE.Mesh(new THREE.BoxGeometry(bLen + 0.16, bH + 0.1, 0.16), housingMat);
-    box.position.set(0, bY, s * (FIELD.BOARD_Z + 0.07));
-    box.castShadow = false; box.receiveShadow = true;
-    stadium.add(box);
-    addBoardPlane(bLen, bH, new THREE.Vector3(0, bY, s * (FIELD.BOARD_Z - 0.012)), s > 0 ? Math.PI : 0, bLen / 15.3);
+    // side strips run along both touchlines; end strips close the ring at both ends
+    addApron(outerX * 2, outerZ - innerZ, 0, s * (innerZ + (outerZ - innerZ) / 2));
+    addApron(outerX - innerX, innerZ * 2, s * (innerX + (outerX - innerX) / 2), 0);
   }
-  const endGap = FIELD.GOAL_HALF_Z + 0.22;
-  const eLen = FIELD.BOARD_Z - endGap - 0.15;
-  for (const s of [-1, 1]) {
-    for (const zs of [-1, 1]) {
-      const zc = zs * (endGap + eLen / 2);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.16, bH + 0.1, eLen + 0.16), housingMat);
-      box.position.set(s * (FIELD.BOARD_X + 0.07), bY, zc);
-      box.receiveShadow = true;
-      stadium.add(box);
-      addBoardPlane(eLen, bH, new THREE.Vector3(s * (FIELD.BOARD_X - 0.012), bY, zc), s > 0 ? -Math.PI / 2 : Math.PI / 2, eLen / 15.3);
-    }
-    // corner return pieces between end boards and side boards
-    for (const zs of [-1, 1]) {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.25, bH + 0.1, 0.74), housingMat);
-      box.position.set(s * (FIELD.BOARD_X + 0.02), bY, zs * (FIELD.BOARD_Z - 0.0));
-      stadium.add(box);
-    }
+
+  // painted technical areas on the far runoff strip in front of each dugout
+  const techMat = new THREE.MeshBasicMaterial({ color: 0xf2f7ff, transparent: true, opacity: 0.55, depthWrite: false });
+  const addLineFlat = (w, d, x, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), techMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, apronY + 0.004, z); m.layers.set(1); stadium.add(m);
+  };
+  for (const bx of [-7.2, 7.2]) {
+    const tz0 = -(FIELD.HALF_Z + 0.75);
+    const tz1 = -(FIELD.HALF_Z + runoff - 0.7);
+    const halfL = 5.0;
+    addLineFlat(halfL * 2, 0.09, bx, tz0);
+    addLineFlat(0.09, tz1 - tz0, bx - halfL, (tz0 + tz1) / 2);
+    addLineFlat(0.09, tz1 - tz0, bx + halfL, (tz0 + tz1) / 2);
   }
+
+  // ------------------------------------------------------------------ team dugouts with chairs
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x0e1626, roughness: 0.82, metalness: 0.12, envMapIntensity: 0.3 });
+  const benchMetal = new THREE.MeshStandardMaterial({ color: 0xd8e2ee, roughness: 0.45, metalness: 0.4 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x0e1a2c, roughness: 0.4, metalness: 0.35 });
+  const seatMats = [
+    new THREE.MeshStandardMaterial({ color: 0x18b8ad, roughness: 0.62 }),
+    new THREE.MeshStandardMaterial({ color: 0xe8576b, roughness: 0.62 }),
+  ];
+  const chairGeo = {
+    seat: new THREE.BoxGeometry(0.46, 0.055, 0.44),
+    back: new THREE.BoxGeometry(0.46, 0.46, 0.055),
+    leg: new THREE.BoxGeometry(0.05, 0.42, 0.05),
+  };
+  const spareBallMat = new THREE.MeshStandardMaterial({ color: 0xf4f7ff, roughness: 0.5 });
+  const addDugout = (x, teamIdx) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, -(FIELD.HALF_Z + runoff + 0.85));
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 1.45), concreteMat);
+    plinth.position.y = 0.07; plinth.receiveShadow = true; g.add(plinth);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.0, 0.12), benchMetal);
+    backWall.position.set(0, 0.66, -0.68); backWall.castShadow = true; g.add(backWall);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.09, 1.8), roofMat);
+    roof.position.set(0, 2.35, -0.1); roof.castShadow = true; g.add(roof);
+    for (const sx of [-4.75, 4.75]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.3, 0.09), benchMetal);
+      post.position.set(sx, 1.16, 0.66); post.castShadow = true; g.add(post);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(9.75, 0.07, 0.07), roofMat);
+    rail.position.set(0, 2.29, 0.72); g.add(rail);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.5, 0.16), seatMats[teamIdx]);
+    strip.position.set(0, 0.55, -0.56); g.add(strip);
+    for (let i = 0; i < 7; i++) {
+      const cx = -3.6 + i * 1.2;
+      const seat = new THREE.Mesh(chairGeo.seat, seatMats[teamIdx]);
+      seat.position.set(cx, 0.55, -0.02); seat.castShadow = true; g.add(seat);
+      const back = new THREE.Mesh(chairGeo.back, seatMats[teamIdx]);
+      back.position.set(cx, 0.85, -0.32); back.rotation.x = -0.12; back.castShadow = true; g.add(back);
+      for (const lx of [-0.18, 0.18]) {
+        const leg = new THREE.Mesh(chairGeo.leg, benchMetal);
+        leg.position.set(cx + lx, 0.34, -0.04); g.add(leg);
+      }
+      const legB = new THREE.Mesh(chairGeo.leg, benchMetal);
+      legB.position.set(cx, 0.34, -0.26); g.add(legB);
+    }
+    for (const sx of [-4.1, 4.25]) {
+      const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.36), benchMetal);
+      cooler.position.set(sx, 0.36, 0.1); cooler.castShadow = true; g.add(cooler);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.06, 0.38), seatMats[teamIdx]);
+      lid.position.set(sx, 0.6, 0.1); g.add(lid);
+    }
+    for (const [bx, bz] of [[5.3, 0.25], [5.7, -0.15]]) {
+      const spare = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), spareBallMat);
+      spare.position.set(bx, 0.22, bz); spare.castShadow = true; g.add(spare);
+    }
+    stadium.add(g);
+  };
+  addDugout(-7.2, 0);
+  addDugout(7.2, 1);
 
   // ------------------------------------------------------------------ goals + nets
   const postMat = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, roughness: 0.28, metalness: 0.35, envMapIntensity: 1.0 });
@@ -260,7 +312,6 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
   }
 
   // ------------------------------------------------------------------ stands
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x0e1626, roughness: 0.82, metalness: 0.12, envMapIntensity: 0.3 });
   const crowdAlbedo = textures.crowd.albedo.clone(); crowdAlbedo.repeat.set(10, 2.35); crowdAlbedo.needsUpdate = true;
   const crowdNormal = textures.crowd.normalMap.clone(); crowdNormal.repeat.set(10, 2.35); crowdNormal.needsUpdate = true;
   const crowdRough = textures.crowd.roughnessMap.clone(); crowdRough.repeat.set(10, 2.35); crowdRough.needsUpdate = true;
@@ -365,7 +416,7 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
   }
 
   // Winter weather swaps the pitch to snow, calms the wet reflection, frosts
-  // the run-off ground and switches the LED boards to the Winter Cup ads.
+  // the run-off apron and updates the stand concrete.
   const setWeather = (snow) => {
     const maps = snow && textures.pitchSnow ? textures.pitchSnow : textures.pitch;
     pitchMat.map = maps.albedo;
@@ -381,10 +432,10 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
     outerMat.envMapIntensity = snow ? 0.35 : 0.7;
     concreteMat.color.setHex(snow ? 0x9fb2c9 : 0x0e1626);
     concreteMat.roughness = snow ? 0.92 : 0.82;
-    const adMaps = snow && textures.adsSnow ? textures.adsSnow : textures.ads;
-    adMat.map = adMaps;
-    adMat.emissiveMap = adMaps;
-    adMat.needsUpdate = true;
+    apronMat.color.setHex(snow ? 0x9cb4cd : 0x173f46);
+    apronMat.roughness = snow ? 0.92 : 0.82;
+    apronMat.metalness = snow ? 0.0 : 0.02;
+    apronMat.envMapIntensity = snow ? 0.2 : 0.35;
   };
 
   const update = (time, celebrating = 0) => {
