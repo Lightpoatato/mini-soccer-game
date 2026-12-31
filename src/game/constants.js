@@ -72,16 +72,94 @@ export function detectDefaultQuality() {
   return 'high';
 }
 
-export const TEAMS = [
+// Team skins. Items with `event: true` are worn automatically during the Winter Cup
+// event. All other skins can be bought and equipped in the shop for Night League.
+export const HOME_SKINS = [
   {
-    id: 0, name: 'FLARE', fullName: 'FLARE FC', attackDir: 1, goalX: FIELD.HALF_X,
+    id: 'flare', name: 'Flare Teal', price: 0, blurb: 'The classic teal and flame orange kit.',
     shirt: 0x13d9c2, shirtDark: 0x0b8f86, shorts: 0x0b1830, socks: 0x13d9c2, accent: 0xff8a3d,
     gkShirt: 0xf4c542, gkShorts: 0x151a24, gkSocks: 0xf4c542, colorCss: '#20e8cf',
   },
   {
-    id: 1, name: 'RIVALS', fullName: 'RIVALS UNITED', attackDir: -1, goalX: -FIELD.HALF_X,
+    id: 'frostbite', name: 'Frostbite', price: 0, event: true, blurb: 'Winter Cup home kit: ice white with glacier blue trim.',
+    shirt: 0xeaf6ff, shirtDark: 0x8fc9ee, shorts: 0x1b4b7a, socks: 0xd7efff, accent: 0x39c8ff,
+    gkShirt: 0x6be2c8, gkShorts: 0x12304d, gkSocks: 0x6be2c8, colorCss: '#9fe8ff',
+  },
+  {
+    id: 'aurora', name: 'Aurora', price: 300, blurb: 'Violet shirt with a mint-green flash.',
+    shirt: 0x6f3dd8, shirtDark: 0x3a1e86, shorts: 0x120c2c, socks: 0x6f3dd8, accent: 0x3dffb0,
+    gkShirt: 0xffe066, gkShorts: 0x1a1238, gkSocks: 0xffe066, colorCss: '#a98bff',
+  },
+  {
+    id: 'midnight', name: 'Midnight', price: 500, blurb: 'Deep navy shirt with gold trim.',
+    shirt: 0x14213f, shirtDark: 0x0a1226, shorts: 0x0a1020, socks: 0x1c325c, accent: 0xf5c542,
+    gkShirt: 0xff8a4c, gkShorts: 0x101a30, gkSocks: 0xff8a4c, colorCss: '#ffd76a',
+  },
+  {
+    id: 'solar', name: 'Solar Flare', price: 700, blurb: 'Black shirt with burning orange trim.',
+    shirt: 0x1a1a1e, shirtDark: 0x0a0a0c, shorts: 0x1f1208, socks: 0x1a1a1e, accent: 0xff8c1a,
+    gkShirt: 0x37e0ff, gkShorts: 0x16161c, gkSocks: 0x37e0ff, colorCss: '#ffa14d',
+  },
+  {
+    id: 'crimson', name: 'Crimson', price: 900, blurb: 'Red shirt with pale gold trim.',
+    shirt: 0xc41e3a, shirtDark: 0x7a0f24, shorts: 0x1a0d12, socks: 0xc41e3a, accent: 0xffe08a,
+    gkShirt: 0x5ff0d0, gkShorts: 0x241016, gkSocks: 0x5ff0d0, colorCss: '#ff6b84',
+  },
+];
+
+export const AWAY_SKINS = [
+  {
+    id: 'rivals', name: 'Rivals Coral', price: 0, blurb: 'Coral shirt with a gold flash.',
     shirt: 0xff4d63, shirtDark: 0xb11f3c, shorts: 0x170f2b, socks: 0xff4d63, accent: 0xffd166,
     gkShirt: 0x9b7bff, gkShorts: 0x120f22, gkSocks: 0x9b7bff, colorCss: '#ff5a70',
+  },
+  {
+    id: 'glacier', name: 'Glacier', price: 0, event: true, blurb: 'Winter Cup away kit: glacier blue with ice-white trim.',
+    shirt: 0x2f6ea8, shirtDark: 0x1b456e, shorts: 0x0e1c36, socks: 0x2f6ea8, accent: 0xd7f2ff,
+    gkShirt: 0xffd166, gkShorts: 0x101a30, gkSocks: 0xffd166, colorCss: '#bfe3ff',
+  },
+  {
+    id: 'venom', name: 'Venom', price: 300, blurb: 'Dark green shirt with acid lime trim.',
+    shirt: 0x1b2a12, shirtDark: 0x0d1608, shorts: 0x10140a, socks: 0x1b2a12, accent: 0xb8ff2e,
+    gkShirt: 0xff5fa8, gkShorts: 0x10140a, gkSocks: 0xff5fa8, colorCss: '#b8ff2e',
+  },
+  {
+    id: 'royal', name: 'Royal', price: 500, blurb: 'Royal blue shirt with gold trim.',
+    shirt: 0x1f4fd1, shirtDark: 0x102c80, shorts: 0x0b1430, socks: 0x1f4fd1, accent: 0xffd166,
+    gkShirt: 0xff7a59, gkShorts: 0x0b1430, gkSocks: 0xff7a59, colorCss: '#6f9bff',
+  },
+  {
+    id: 'ember', name: 'Ember', price: 700, blurb: 'Charcoal shirt with hot orange trim.',
+    shirt: 0x2a1712, shirtDark: 0x160c09, shorts: 0x150c0a, socks: 0x2a1712, accent: 0xff5a1f,
+    gkShirt: 0x63e6ff, gkShorts: 0x150c0a, gkSocks: 0x63e6ff, colorCss: '#ff8a5c',
+  },
+];
+
+export const BALL_SKINS = [
+  { id: 'classic', name: 'Classic', price: 0, blurb: 'Teal, navy and flame panels.', tint: 0xffffff, colorCss: '#f5f2e9' },
+  { id: 'snowball', name: 'Snowball', price: 0, event: true, blurb: 'Winter Cup ball with an icy blue tint.', tint: 0xcfeaff, colorCss: '#cfeaff' },
+  { id: 'gold', name: 'Golden Boot', price: 350, blurb: 'Warm gold panels.', tint: 0xffd27a, colorCss: '#ffd27a' },
+  { id: 'neon', name: 'Neon', price: 450, blurb: 'Electric mint panels.', tint: 0x8affea, colorCss: '#8affea' },
+  { id: 'berry', name: 'Berry', price: 450, blurb: 'Deep pink panels.', tint: 0xff9ad0, colorCss: '#ff9ad0' },
+];
+
+export function skinById(list, id) {
+  return list.find((s) => s.id === id) || list[0];
+}
+
+const homeDefault = HOME_SKINS[0];
+const awayDefault = AWAY_SKINS[0];
+
+export const TEAMS = [
+  {
+    id: 0, name: 'FLARE', fullName: 'FLARE FC', attackDir: 1, goalX: FIELD.HALF_X,
+    shirt: homeDefault.shirt, shirtDark: homeDefault.shirtDark, shorts: homeDefault.shorts, socks: homeDefault.socks, accent: homeDefault.accent,
+    gkShirt: homeDefault.gkShirt, gkShorts: homeDefault.gkShorts, gkSocks: homeDefault.gkSocks, colorCss: homeDefault.colorCss,
+  },
+  {
+    id: 1, name: 'RIVALS', fullName: 'RIVALS UNITED', attackDir: -1, goalX: -FIELD.HALF_X,
+    shirt: awayDefault.shirt, shirtDark: awayDefault.shirtDark, shorts: awayDefault.shorts, socks: awayDefault.socks, accent: awayDefault.accent,
+    gkShirt: awayDefault.gkShirt, gkShorts: awayDefault.gkShorts, gkSocks: awayDefault.gkSocks, colorCss: awayDefault.colorCss,
   },
 ];
 

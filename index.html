@@ -17,7 +17,7 @@
   <!-- ============================== HUD ============================== -->
   <div id="hud" class="hud">
     <div class="hud-top">
-      <div class="brand-chip">FLARE FC <span>NIGHT LEAGUE</span></div>
+      <div class="brand-chip">FLARE FC <span id="brand-event">NIGHT LEAGUE</span></div>
       <div class="scoreboard">
         <div class="sb-row">
           <div class="team home"><i class="team-dot"></i>FLARE</div>
@@ -81,16 +81,26 @@
   <div id="menu" class="overlay menu-overlay">
     <div class="menu-inner">
       <div class="menu-copy">
-        <div class="eyebrow"><span class="pulse-dot"></span> NIGHT LEAGUE · 11V11 FOOTBALL</div>
+        <div class="eyebrow"><span class="pulse-dot"></span> <span id="menu-eyebrow">WINTER CUP · 11V11 FOOTBALL</span></div>
         <h1 class="logo"><span>FLARE</span><em>FC</em></h1>
-        <p class="tagline">Floodlit football. <b>Full-size 11-a-side.</b><br />A wet pitch, quick feet and one trophy on the line.</p>
+        <p class="tagline" id="menu-tagline">Winter Cup football. <b>Full-size 11-a-side.</b><br />A snow-covered pitch, falling snow, frost kits and double coins.</p>
         <div class="menu-actions">
           <button id="btn-play" class="btn btn-primary"><span class="btn-icon">▶</span> PLAY MATCH</button>
-          <div class="match-facts"><span>2:00 match</span><span>11 v 11</span><span>You vs AI</span></div>
+          <button id="btn-shop" class="btn btn-ghost shop-open"><span id="coin-count" class="coin-chip">400</span> SHOP</button>
+          <div class="match-facts"><span>2:00 match</span><span>11 v 11</span><span id="fact-event">Winter Cup</span><span>You vs AI</span></div>
         </div>
       </div>
 
       <div class="menu-panel">
+        <div class="panel-block">
+          <div class="panel-label">EVENT</div>
+          <div class="segmented event-row">
+            <button class="quality-btn event-btn" data-event="winter">Winter Cup</button>
+            <button class="quality-btn event-btn" data-event="classic">Night League</button>
+          </div>
+          <p class="panel-note" id="event-note">Winter Cup: snow pitch, falling snow, frost kits for both teams. Goals and wins pay double coins.</p>
+        </div>
+
         <div class="panel-block">
           <div class="panel-label">GRAPHICS QUALITY</div>
           <div class="segmented quality-row">
@@ -131,6 +141,23 @@
     </div>
   </div>
 
+  <!-- ============================== SHOP ============================== -->
+  <div id="shop" class="overlay modal-overlay hidden">
+    <div class="modal shop-modal">
+      <div class="shop-head">
+        <div class="eyebrow">CLUB SHOP</div>
+        <div class="shop-wallet">COINS <b id="shop-coins">400</b></div>
+      </div>
+      <h2 id="shop-title">KIT LOCKER</h2>
+      <div id="shop-tabs" class="segmented shop-tabs"></div>
+      <div id="shop-grid" class="shop-grid"></div>
+      <p class="panel-note shop-note" id="shop-status">Earn coins in matches. Winter Cup goals and wins pay double. Kits equipped here are worn in Night League; the Winter Cup uses the frost event kits.</p>
+      <div class="modal-actions row">
+        <button id="btn-shop-close" class="btn btn-ghost">BACK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ============================== PAUSE ============================== -->
   <div id="pause" class="overlay modal-overlay hidden">
     <div class="modal">
@@ -156,7 +183,7 @@
   <!-- ============================== END SCREEN ============================== -->
   <div id="end" class="overlay modal-overlay hidden">
     <div class="modal end-modal">
-      <div class="eyebrow">FULL TIME · 11V11 NIGHT LEAGUE</div>
+      <div class="eyebrow" id="end-eyebrow">FULL TIME · 11V11 WINTER CUP</div>
       <h2 id="end-title">YOU WIN!</h2>
       <div id="end-score" class="end-score"></div>
       <p id="end-sub" class="end-sub"></p>

@@ -87,6 +87,11 @@ export class Ball {
   get speed() { return this.vel.length(); }
   get horizontalSpeed() { return Math.hypot(this.vel.x, this.vel.z); }
 
+  // Ball skins tint the procedural panel texture.
+  setSkin(tint) {
+    if (typeof tint === 'number') this.material.color.setHex(tint);
+  }
+
   // Apply a contact impulse at a point on the ball: linear velocity change plus
   // spin set directly by the kick/header/slide.
   kick(velocity, spin) {

@@ -2,6 +2,12 @@
 
 A self-contained 3v3 football mini game that runs in the browser. It uses Vite and Three.js. All art is generated in code: textures, stadium, crowd, ball, sky, HDR environment, and effects. There are no external images, fonts, or audio files.
 
+## Play now
+
+Play the game in your browser: **https://lightpoatato.github.io/mini-soccer-game/**
+
+Pick **Winter Cup** in the menu for a snow-covered pitch, falling snow and frost team kits. Earn coins in matches and spend them in the **Shop** on new kits and ball skins.
+
 ## Run
 
 Requirements: Node.js 18 or newer, and a browser with WebGL 2.
