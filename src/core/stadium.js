@@ -364,6 +364,29 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
     stadium.add(m);
   }
 
+  // Winter weather swaps the pitch to snow, calms the wet reflection, frosts
+  // the run-off ground and switches the LED boards to the Winter Cup ads.
+  const setWeather = (snow) => {
+    const maps = snow && textures.pitchSnow ? textures.pitchSnow : textures.pitch;
+    pitchMat.map = maps.albedo;
+    pitchMat.normalMap = maps.normalMap;
+    pitchMat.roughnessMap = maps.roughnessMap;
+    pitchMat.normalScale.set(snow ? 0.7 : 1.2, snow ? 0.7 : 1.2);
+    pitchMat.envMapIntensity = snow ? 0.18 : 0.72;
+    pitchMat.needsUpdate = true;
+    reflectionStrength.value = snow ? 0.2 : 1.0;
+    outerMat.color.setHex(snow ? 0x8fa3ba : 0x060b15);
+    outerMat.roughness = snow ? 0.9 : 0.32;
+    outerMat.metalness = snow ? 0.0 : 0.35;
+    outerMat.envMapIntensity = snow ? 0.35 : 0.7;
+    concreteMat.color.setHex(snow ? 0x9fb2c9 : 0x0e1626);
+    concreteMat.roughness = snow ? 0.92 : 0.82;
+    const adMaps = snow && textures.adsSnow ? textures.adsSnow : textures.ads;
+    adMat.map = adMaps;
+    adMat.emissiveMap = adMaps;
+    adMat.needsUpdate = true;
+  };
+
   const update = (time, celebrating = 0) => {
     // crowd bounces as a whole during celebrations
     crowdGroup.position.y = celebrating > 0 ? Math.abs(Math.sin(time * 11.0)) * 0.13 * celebrating : 0;
@@ -372,6 +395,6 @@ export function createStadium({ scene, textures, reflection, sssLightDir, timeUn
 
   return {
     group: stadium, pitch, pitchMat, goals, flags, crowdGroup, crowdMeshes: [bodies, heads],
-    reflectionStrength, update, fanCount: N, deckGroups,
+    reflectionStrength, update, setWeather, fanCount: N, deckGroups,
   };
 }

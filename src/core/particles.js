@@ -66,11 +66,17 @@ const PARTICLE_FRAG = /* glsl */`
       float d = length(q * vec2(1.0, 2.6)) * 2.0;
       alpha = pow(saturate(1.0 - d), 2.0);
       col = vColor * (1.4 + 2.6 * pow(saturate(1.0 - length(q) * 2.0), 3.0));
-    } else {
+    } else if (vKind < 4.5) {
       // camera flash
       float d = length(q) * 2.0;
       alpha = pow(saturate(1.0 - d), 3.2);
       col = vColor * 3.0;
+    } else {
+      // snowflake: soft round flake with a brighter core
+      float d = length(q) * 2.0;
+      float core = saturate(1.0 - d);
+      alpha = pow(core, 1.35);
+      col = vColor * (1.0 + 0.4 * core);
     }
     alpha *= vAlpha;
     if (alpha < 0.004) discard;
@@ -79,10 +85,11 @@ const PARTICLE_FRAG = /* glsl */`
 `;
 
 class ParticlePool {
-  constructor(scene, max, additive) {
+  constructor(scene, max, additive, killGround = false) {
     this.max = max;
     this.count = 0;
     this.additive = additive;
+    this.killGround = killGround;
     this.rng = mulberry32(additive ? 991 : 557);
 
     const F = (n = 1) => new Float32Array(max * n);
@@ -183,6 +190,8 @@ class ParticlePool {
         this.vx[i] += Math.sin(age * 1.3 + this.seed[i]) * this.sway[i] * dt;
       }
       this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
+      // snow: the flake disappears as soon as it touches the ground
+      if (this.killGround && this.py[i] <= 0.02) { this.kill(i); continue; }
       this.rot[i] += this.rotVel[i] * dt;
       // confetti and grass settle on the wet turf instead of sinking through
       if ((k < 1.5 || (k > 0.5 && k < 1.5)) && this.py[i] < 0.018) {
@@ -228,26 +237,41 @@ const CONFETTI_COLORS = [
 const GRASS_COLORS = [
   [0.16, 0.5, 0.13], [0.26, 0.62, 0.16], [0.4, 0.68, 0.2], [0.11, 0.38, 0.12], [0.58, 0.68, 0.24],
 ];
+const SNOW_KICK_COLORS = [
+  [0.9, 0.96, 1.0], [0.8, 0.9, 0.99], [1.0, 1.0, 1.0], [0.72, 0.86, 0.98],
+];
 
 export class ParticleSystem {
   constructor(scene) {
     this.soft = new ParticlePool(scene, 850, false);
     this.sparksPool = new ParticlePool(scene, 260, true);
+    this.snowPool = new ParticlePool(scene, 720, false, true);
     this.rng = mulberry32(2027);
     this.scale = 1;
     this.time = 0;
     this.flashTimer = 0;
+    this.winter = false;
+    this.snowAcc = 0;
   }
 
-  get count() { return this.soft.count + this.sparksPool.count; }
+  get count() { return this.soft.count + this.sparksPool.count + this.snowPool.count; }
+  get snowCount() { return this.snowPool.count; }
   setScale(s) { this.scale = s; }
   clear() { this.soft.clear(); this.sparksPool.clear(); }
+
+  // Winter weather: falling snow is turned on or off. Turning it off removes
+  // every flake at once so no leftover snow remains.
+  setSnow(on) {
+    this.winter = !!on;
+    if (!this.winter) { this.snowPool.clear(); this.snowAcc = 0; }
+  }
 
   emitGrass(x, z, count, dirX = 0, dirZ = 0, power = 1) {
     const n = Math.max(1, Math.round(count * this.scale));
     const R = this.soft.rng;
+    const palette = this.winter ? SNOW_KICK_COLORS : GRASS_COLORS;
     for (let i = 0; i < n; i++) {
-      const c = GRASS_COLORS[(R() * GRASS_COLORS.length) | 0];
+      const c = palette[(R() * palette.length) | 0];
       const spread = 0.7 + power * 1.1;
       const speed = (1.2 + R() * 3.0) * (0.6 + power * 0.7);
       const vx = dirX * speed + (R() - 0.5) * spread * 2.0;
@@ -340,10 +364,36 @@ export class ParticleSystem {
     });
   }
 
-  update(dt) {
+  _emitSnow(dt, focusX, focusZ) {
+    const R = this.snowPool.rng;
+    const rate = 78 * this.scale; // flakes per second
+    this.snowAcc += rate * dt;
+    const half = 27;
+    let budget = Math.min(80, Math.floor(this.snowAcc));
+    this.snowAcc -= budget;
+    while (budget-- > 0) {
+      if (!this.snowPool.spawn({
+        x: focusX + (R() - 0.5) * half * 2, y: 8.5 + R() * 7.5, z: focusZ + (R() - 0.5) * half * 2,
+        vx: -0.55 - R() * 0.7, vy: -(1.7 + R() * 1.7), vz: (R() - 0.5) * 0.5,
+        r: 0.92 + R() * 0.08, g: 0.96 + R() * 0.04, b: 1.0,
+        w: 0.07 + R() * 0.09, h: 0.07 + R() * 0.09,
+        a: 0.72 + R() * 0.24, life: 16, rot: R() * 6.28, rotVel: (R() - 0.5) * 1.6,
+        stretch: 1, kind: 6, gravity: 0.12, drag: 0.12, flutter: 0, seed: R() * 6.28, sway: 1.2 + R() * 1.5,
+      })) break;
+    }
+  }
+
+  // dt: simulation seconds. focus: world point under the camera, used to spawn snow around the view.
+  update(dt, focus = null) {
     this.time += dt;
     this.soft.update(dt);
     this.sparksPool.update(dt);
+    if (this.winter) {
+      const fx = focus ? clamp(focus.x, -34, 34) : 0;
+      const fz = focus ? clamp(focus.z, -26, 26) : 0;
+      this._emitSnow(dt, fx, fz);
+    }
+    this.snowPool.update(dt);
     // idle crowd camera flashes keep the stands alive
     this.flashTimer -= dt;
     if (this.flashTimer <= 0) {
