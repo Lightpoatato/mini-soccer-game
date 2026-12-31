@@ -7,6 +7,8 @@ import './player-kit.js';
 import './wide-camera.js';
 import './switch-player.js';
 import './keeper.js';
+import './shooting.js';
+import './rules.js';
 
 function gkKit(teamKit, numberColor) {
   return {

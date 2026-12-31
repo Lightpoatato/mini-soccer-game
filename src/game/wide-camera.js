@@ -1,15 +1,16 @@
 // Side-on match camera. The pitch runs left to right on screen. The camera is
-// zoomed in to a narrower slice of the pitch so players are easy to see, and it
-// pans along the pitch to follow the ball and the nearest player to the ball.
-// The goals can move off screen. The goal celebration keeps its close-up cut,
-// and the menu keeps its slow orbit.
+// telephoto and slightly flatter than before, and it frames the far touchline
+// below the top score bar so the HUD never covers the pitch. It pans along the
+// pitch to follow the ball and the nearest player to the ball. The goals can
+// move off screen. The goal celebration keeps its close-up cut, and the menu
+// keeps its slow orbit.
 import { FIELD } from './constants.js';
 import { Game } from './game.js';
 import { clamp } from '../core/textures.js';
 
-const CAM = { y: 26.3, z: 54 };
-const LOOK = { y: 0, z: 8.8 };
-const FOV = 25; // vertical FOV in degrees: fits the pitch width (short side) on screen
+const CAM = { y: 24, z: 57 };
+const LOOK = { y: 0, z: 6 };
+const FOV = 24; // vertical FOV: far touchline sits below the top HUD, near touchline at the bottom edge
 const BALL_WEIGHT = 0.65; // share of the focus that follows the ball; the rest follows the nearest player
 
 Game.prototype._updateCamera = function (dtReal) {
@@ -46,7 +47,7 @@ Game.prototype._updateCamera = function (dtReal) {
       // small lead so the view opens up in the direction of travel
       focusX += clamp(ball.vel.x * 0.16, -1.8, 1.8);
     }
-    const limit = FIELD.PLAYER_WALL_X - 1;
+    const limit = FIELD.HALF_X + 0.5;
     const anchorX = clamp(focusX, -limit, limit);
     px = anchorX; py = CAM.y; pz = CAM.z;
     lx = anchorX; ly = LOOK.y; lz = LOOK.z;

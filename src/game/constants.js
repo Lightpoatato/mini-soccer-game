@@ -5,8 +5,8 @@
 export const FIELD = {
   HALF_X: 38,          // goal line (76 m long pitch)
   HALF_Z: 25,          // touchline (50 m wide pitch)
-  GRASS_HALF_X: 43,    // grass mesh extends under the boards to the stands
-  GRASS_HALF_Z: 28.2,
+  GRASS_HALF_X: 44.4,  // grass apron and runoff extend past the lines to the stands
+  GRASS_HALF_Z: 31.5,
   BALL_R: 0.22,
   GOAL_HALF_Z: 3.66,   // 7.32 m goal
   GOAL_H: 2.44,
@@ -19,29 +19,31 @@ export const FIELD = {
   PENALTY_SPOT: 8,
   CENTRE_R: 7,
   CORNER_R: 1.0,
-  BOARD_Z: 26.1,
-  BOARD_X: 38.22, // caged end boards sit right behind the goal line, outside the goal opening
-  // Ball rebounds a little before the boards and players can stand closer to the
-  // boards than the resting ball, so a ball near a board or in a corner stays reachable.
-  BALL_WALL_Z: 25.5,
-  BALL_WALL_X: 37.62,
-  PLAYER_WALL_Z: 25.76,
-  PLAYER_WALL_X: 37.88,
+  RUNOFF: 4.2,         // open out-of-bounds apron around the pitch
+  BOARD_Z: 30.7,
+  BOARD_X: 43.9,
+  // Soft outer limits at the back of the runoff, not at the touchline: the ball
+  // is free to cross the lines, where the rules module gives a throw-in, corner
+  // or goal kick. Players can step into the runoff to take a restart.
+  BALL_WALL_Z: 30.6,
+  BALL_WALL_X: 43.6,
+  PLAYER_WALL_Z: 29.8,
+  PLAYER_WALL_X: 43.0,
   NET_X: 40.28,
   PLAYER_R: 0.4,
   GRAVITY: 12.5,
   MATCH_TIME: 120,
   // Stadium bowl dimensions used by the stands, boards, walls and floodlights.
-  STAND_Z_FRONT: 28.35,
-  STAND_Z_BACK: 35.25,
-  STAND_X_FRONT: 44.05,
-  STAND_X_BACK: 50.25,
-  STAND_LONG_HALF_X: 44.0,
-  STAND_END_HALF_Z: 39.0,
+  STAND_Z_FRONT: 31.6,
+  STAND_Z_BACK: 38.6,
+  STAND_X_FRONT: 44.8,
+  STAND_X_BACK: 50.8,
+  STAND_LONG_HALF_X: 45.4,
+  STAND_END_HALF_Z: 41.5,
   STAND_Y_IN: 1.12,
   STAND_Y_OUT: 8.3,
-  MAST_X: 42.3,
-  MAST_Z: 30.4,
+  MAST_X: 43.8,
+  MAST_Z: 32.1,
 };
 
 export const QUALITY = {
