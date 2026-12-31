@@ -106,7 +106,7 @@ function buildNormalFromHeights(heights, w, h, strength, wrap = false) {
 }
 
 // ---------------------------------------------------------------- pitch
-export function makePitchTextures(maxAniso = 8) {
+export function makePitchTextures(maxAniso = 8, snow = false) {
   // Match the grass mesh aspect (115 m x 74.4 m) so markings keep true proportions.
   const W = 2048, H = Math.round(2048 * (FIELD.GRASS_HALF_Z * 2) / (FIELD.GRASS_HALF_X * 2));
   const rng = mulberry32(1337);
@@ -189,11 +189,52 @@ export function makePitchTextures(maxAniso = 8) {
   }
   ctx.restore();
 
+  // snow cover: thick white-blue blanket with drifts, packed areas and sparkle
+  if (snow) {
+    ctx.save();
+    const sg = ctx.createLinearGradient(0, 0, W, H);
+    sg.addColorStop(0, '#b4c7dc'); sg.addColorStop(0.45, '#d2e0f0'); sg.addColorStop(1, '#acc0d6');
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+    const sw = 240, sh = 146;
+    const sc = makeCanvas(sw, sh), sctx2 = sc.getContext('2d');
+    const simg = sctx2.createImageData(sw, sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      const n = fbm(x * 0.055, y * 0.055, 5, 211);
+      const n2 = fbm(x * 0.17, y * 0.17, 3, 37);
+      const v = n * 0.72 + n2 * 0.28;
+      const i = (y * sw + x) * 4;
+      const shade = 205 - (1 - v) * 50;
+      simg.data[i] = shade - 12; simg.data[i + 1] = shade - 4; simg.data[i + 2] = shade + 12;
+      simg.data[i + 3] = 255;
+    }
+    sctx2.putImageData(simg, 0, 0);
+    ctx.globalAlpha = 0.72; ctx.drawImage(sc, 0, 0, W, H); ctx.globalAlpha = 1;
+    // packed, trodden snow in front of both goals and around the centre spot
+    const packed = (wx, wz, rx, rz, alpha = 0.34) => {
+      ctx.save(); ctx.translate(px(wx), py(wz)); ctx.scale(rx * sx, rz * sy);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `rgba(140,166,198,${alpha})`);
+      g.addColorStop(0.6, `rgba(150,176,206,${alpha * 0.5})`);
+      g.addColorStop(1, 'rgba(160,184,212,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    };
+    packed(0, 0, 12, 11, 0.4);
+    packed(FIELD.HALF_X - 4, 0, 6, 9, 0.42);
+    packed(-(FIELD.HALF_X - 4), 0, 6, 9, 0.42);
+    // sparkling ice grains
+    for (let i = 0; i < 5200; i++) {
+      const x = rng() * W, y = rng() * H, r = 0.8 + rng() * 1.8;
+      ctx.fillStyle = rng() > 0.55 ? 'rgba(240,248,255,0.55)' : 'rgba(120,150,186,0.3)';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // subtle painted centre emblem (star + orbit) under the markings
   ctx.save();
   ctx.translate(px(0), py(0));
   ctx.globalAlpha = 0.13;
-  ctx.strokeStyle = '#f2fff8'; ctx.fillStyle = '#f2fff8';
+  ctx.strokeStyle = snow ? '#2f6fb0' : '#f2fff8'; ctx.fillStyle = snow ? '#2f6fb0' : '#f2fff8';
   ctx.lineWidth = mx(0.35);
   ctx.beginPath(); ctx.arc(0, 0, mx(5.8), 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
@@ -219,8 +260,9 @@ export function makePitchTextures(maxAniso = 8) {
     ctx.lineWidth = mx(w); ctx.beginPath();
     ctx.ellipse(px(cx), py(cz), r * sx, r * sy, 0, a0, a1); ctx.stroke();
   };
-  ctx.strokeStyle = 'rgba(247,249,245,0.95)';
-  ctx.fillStyle = 'rgba(247,249,245,0.95)';
+  const paint = snow ? 'rgba(34,86,146,0.9)' : 'rgba(247,249,245,0.95)';
+  ctx.strokeStyle = paint;
+  ctx.fillStyle = paint;
   ctx.lineJoin = 'miter';
   const HX = FIELD.HALF_X, HZ = FIELD.HALF_Z;
   // outer boundary (inset so paint sits inside the line)
@@ -260,7 +302,9 @@ export function makePitchTextures(maxAniso = 8) {
   ctx.save();
   for (let i = 0; i < 2600; i++) {
     const x = rng() * W, y = rng() * H;
-    ctx.strokeStyle = rng() > 0.5 ? 'rgba(38,118,48,0.35)' : 'rgba(70,150,72,0.28)';
+    ctx.strokeStyle = snow
+      ? (rng() > 0.5 ? 'rgba(255,255,255,0.4)' : 'rgba(140,172,208,0.25)')
+      : (rng() > 0.5 ? 'rgba(38,118,48,0.35)' : 'rgba(70,150,72,0.28)');
     ctx.lineWidth = 1 + rng();
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rng() - 0.5) * 5, y - 3 - rng() * 6); ctx.stroke();
   }
@@ -290,11 +334,13 @@ export function makePitchTextures(maxAniso = 8) {
       const n1 = fbm(u * 3.1 + 2.0, v * 1.9 + 5.0, 4, 73);     // puddle placement
       const n2 = fbm(u * 6.0, v * 3.8, 3, 97);
       const wetField = n1 * 0.8 + n2 * 0.2;
-      const wet = smoothstep(0.55, 0.68, wetField) * 0.92;
+      const wet = snow ? 0 : smoothstep(0.55, 0.68, wetField) * 0.92;
       // fine height: fibre noise + albedo brightness (paint sits a hair low, wet turf flattens)
       const fibre = fbm(u * 130, v * 80, 3, 21) * 0.5 + fbm(u * 55 + 9, v * 34, 2, 53) * 0.5;
       heights[idx] = (lum * 0.45 + fibre * 0.55) * (1 - wet * 0.55) + (lum > 0.8 ? 0.06 : 0);
-      const r = lerp(0.76 + (1 - lum) * 0.08 + (fibre - 0.5) * 0.08, 0.06 + (1 - n2) * 0.07, wet);
+      const r = snow
+        ? 0.88 + (fibre - 0.5) * 0.1
+        : lerp(0.76 + (1 - lum) * 0.08 + (fibre - 0.5) * 0.08, 0.06 + (1 - n2) * 0.07, wet);
       rough[idx] = Math.round(clamp(r) * 255);
       const i = idx * 4;
       wimg.data[i] = 4; wimg.data[i + 1] = 18; wimg.data[i + 2] = 16;
@@ -310,8 +356,8 @@ export function makePitchTextures(maxAniso = 8) {
   rctx.putImageData(rimg, 0, 0);
   const normalCv = buildNormalFromHeights(heights, W2, H2, 3.1, false);
 
-  // darken wet patches in the albedo (draw over the albedo canvas directly)
-  sctx.drawImage(wetCv, 0, 0, W, H);
+  // darken wet patches in the albedo (snow stays bright and dry)
+  if (!snow) sctx.drawImage(wetCv, 0, 0, W, H);
   albedo.needsUpdate = true;
 
   const normalMap = canvasTexture(normalCv, { srgb: false, aniso: maxAniso });
@@ -473,13 +519,18 @@ export function makeCrowdTextures(maxAniso = 4) {
 }
 
 // ---------------------------------------------------------------- ads / signage
-export function makeAdTexture() {
+export function makeAdTexture(winter = false) {
   const W = 1536, H = 96;
   const cv = makeCanvas(W, H), ctx = cv.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, W, 0);
-  g.addColorStop(0, '#071224'); g.addColorStop(0.5, '#0b1f38'); g.addColorStop(1, '#071224');
+  g.addColorStop(0, winter ? '#0c1c34' : '#071224'); g.addColorStop(0.5, winter ? '#16365a' : '#0b1f38'); g.addColorStop(1, winter ? '#0c1c34' : '#071224');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const panels = [
+  const panels = winter ? [
+    { t: 'FLARE FC', c: '#a9ecff', bg: 'rgba(12,60,92,0.9)' },
+    { t: 'WINTER CUP', c: '#ffffff', bg: 'rgba(36,92,150,0.9)' },
+    { t: 'VOLT ENERGY', c: '#ffd166', bg: 'rgba(44,32,8,0.9)' },
+    { t: 'FROST • 11V11', c: '#bfe9ff', bg: 'rgba(10,40,74,0.9)' },
+  ] : [
     { t: 'FLARE FC', c: '#1ff0d6', bg: 'rgba(10,58,66,0.9)' },
     { t: 'NIGHT LEAGUE', c: '#ffffff', bg: 'rgba(120,20,44,0.9)' },
     { t: 'VOLT ENERGY', c: '#ffd166', bg: 'rgba(44,32,8,0.9)' },
