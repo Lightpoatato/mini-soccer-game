@@ -27,7 +27,7 @@ const dom = {
   menu: $('#menu'), btnPlay: $('#btn-play'),
   hud: $('#hud'), scoreHome: $('#score-home'), scoreAway: $('#score-away'), timer: $('#timer'), btnPause: $('#btn-pause'),
   touch: $('#touch'), joystick: $('#joystick'), stickZone: $('#stick-zone'), knob: $('#joystick-knob'),
-  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'), btnPass: $('#btn-pass'), btnSprint: $('#btn-sprint'),
+  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'), btnPass: $('#btn-pass'), btnSprint: $('#btn-sprint'), btnSwitch: $('#btn-switch'),
   rotate: $('#rotate'),
   desktopHint: $('#desktop-hint'),
   pause: $('#pause'), btnResume: $('#btn-resume'), btnRestart: $('#btn-restart'), btnQuit: $('#btn-quit'),
@@ -617,6 +617,7 @@ function bindInput() {
     });
   press(dom.btnSlide, () => { if (game) game.requestSlide(); });
   press(dom.btnJump, () => { if (game) game.requestJump(); });
+  press(dom.btnSwitch, () => { if (game) game.switchPlayer(); });
   press(dom.btnPass, () => { if (game) game.requestPass(); });
   press(dom.btnSprint,
     () => { if (game) { game.input.sprintHeld = true; game.input.sprint = true; } },
@@ -624,7 +625,7 @@ function bindInput() {
 
   // ---- keyboard
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK', 'KeyC', 'KeyF', 'KeyX']);
+  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK', 'KeyC', 'KeyF', 'KeyX', 'KeyQ', 'Tab']);
   const updateKeys = () => {
     if (joy.active) return;
     let x = 0, y = 0;
@@ -675,6 +676,10 @@ function bindInput() {
       game.requestPass();
       dom.btnPass.classList.add('pressed');
       setTimeout(() => dom.btnPass.classList.remove('pressed'), 160);
+    } else if (e.code === 'KeyQ' || e.code === 'Tab') {
+      game.switchPlayer();
+      dom.btnSwitch.classList.add('pressed');
+      setTimeout(() => dom.btnSwitch.classList.remove('pressed'), 160);
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -709,8 +714,10 @@ function frame(nowMs) {
 
   // combine inputs: joystick has priority over keyboard
   const src = joy.active ? joy : keyInput;
-  game.input.moveX = src.x;
-  game.input.moveY = src.y;
+  // The camera is side-on with the pitch running left-right: right/left on the
+  // stick moves along X, up/down moves along Z (up on screen is -Z).
+  game.input.moveX = -src.y;
+  game.input.moveY = src.x;
   game.input.sprint = !!(game.input.sprintHeld || keys.has('ShiftLeft') || keys.has('ShiftRight'));
 
   const scale = game.getTimeScale();
