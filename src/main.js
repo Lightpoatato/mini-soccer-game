@@ -39,6 +39,7 @@ const dom = {
   btnShop: $('#btn-shop'), coinCount: $('#coin-count'),
   shop: $('#shop'), shopTitle: $('#shop-title'), shopCoins: $('#shop-coins'), shopTabs: $('#shop-tabs'),
   shopGrid: $('#shop-grid'), shopStatus: $('#shop-status'), btnShopClose: $('#btn-shop-close'),
+  settings: $('#settings'), btnSettings: $('#btn-settings'), btnSettingsPause: $('#btn-settings-pause'), btnSettingsClose: $('#btn-settings-close'),
 };
 
 const clubShop = new Shop();
@@ -295,6 +296,14 @@ function closeShop() {
   dom.shop.classList.add('hidden');
 }
 
+function openSettings() {
+  dom.settings.classList.remove('hidden');
+}
+
+function closeSettings() {
+  dom.settings.classList.add('hidden');
+}
+
 function renderShop() {
   syncCoins();
   dom.shopTabs.innerHTML = SHOP_CATALOG.map((c) =>
@@ -380,6 +389,7 @@ function showMenu() {
   hidePhaseBanner();
   lastHud = {};
   dom.pause.classList.add('hidden');
+  closeSettings();
   dom.end.classList.add('hidden');
   dom.menu.classList.remove('hidden');
   syncQualityButtons();
@@ -440,6 +450,7 @@ function handleEnd(info) {
   dom.btnKick.classList.remove('pressed');
   kickPointerId = null;
   dom.pause.classList.add('hidden');
+  closeSettings();
   dom.end.classList.remove('hidden');
   dom.menu.classList.add('hidden');
   dom.btnSprint?.classList.remove('pressed', 'sprinting', 'exhausted');
@@ -480,6 +491,7 @@ function setPaused(value) {
 function startMatch() {
   paused = false;
   closeShop();
+  closeSettings();
   dom.menu.classList.add('hidden');
   dom.end.classList.add('hidden');
   dom.pause.classList.add('hidden');
@@ -494,6 +506,7 @@ function startMatch() {
 
 function quitToMenu() {
   paused = false;
+  closeSettings();
   releaseControls();
   hideGoalBanner();
   game.enterMenu();
@@ -522,6 +535,10 @@ function bindUI() {
   });
   dom.btnShop.addEventListener('click', openShop);
   dom.btnShopClose.addEventListener('click', closeShop);
+  dom.btnSettings.addEventListener('click', openSettings);
+  dom.btnSettingsPause.addEventListener('click', openSettings);
+  dom.btnSettingsClose.addEventListener('click', closeSettings);
+  dom.settings.addEventListener('click', (e) => { if (e.target === dom.settings) closeSettings(); });
   $$('.event-btn').forEach((b) => {
     b.addEventListener('click', () => { clubShop.setEvent(b.dataset.event); applyLoadout(); });
   });
@@ -638,6 +655,10 @@ function bindInput() {
     keyInput.x = x; keyInput.y = y;
   };
   window.addEventListener('keydown', (e) => {
+    if (!dom.settings.classList.contains('hidden')) {
+      if (e.code === 'Escape') { e.preventDefault(); closeSettings(); }
+      return;
+    }
     if (!dom.shop.classList.contains('hidden')) {
       if (e.code === 'Escape') { e.preventDefault(); closeShop(); }
       return;
