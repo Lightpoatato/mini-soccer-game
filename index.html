@@ -39,12 +39,9 @@
 
     <div id="desktop-hint" class="desktop-hint">
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
-      <span><kbd>SPACE</kbd> kick <i>hold for power</i></span>
+      <span><kbd>SPACE</kbd> kick <i>or slide</i></span>
       <span><kbd>SHIFT</kbd> sprint</span>
-      <span><kbd>K</kbd>/<kbd>C</kbd> slide</span>
-      <span><kbd>F</kbd> pass / call</span>
-      <span><kbd>E</kbd> jump</span>
-      <span><kbd>Q</kbd> switch player</span>
+      <span><kbd>F</kbd> pass / switch</span>
       <span><kbd>ESC</kbd> pause</span>
     </div>
 
@@ -57,17 +54,8 @@
         </div>
       </div>
       <div class="action-pad">
-        <button id="btn-jump" class="act-btn small jump" aria-label="Jump and header">
-          <span class="act-key">JUMP</span><small>header</small>
-        </button>
-        <button id="btn-slide" class="act-btn small slide" aria-label="Slide tackle">
-          <span class="act-key">SLIDE</span><small>tackle</small>
-        </button>
-        <button id="btn-pass" class="act-btn small pass" aria-label="Pass the ball, or call for it when a teammate has it">
-          <span class="act-key">PASS</span><small>call</small>
-        </button>
-        <button id="btn-switch" class="act-btn small switch" aria-label="Switch to the teammate nearest the ball">
-          <span class="act-key">SWITCH</span><small>player</small>
+        <button id="btn-pass" class="act-btn small pass" aria-label="Pass the ball to the team mate on the aim arrow">
+          <span id="btn-pass-key" class="act-key">PASS</span><small id="btn-pass-sub">to mate</small>
         </button>
         <button id="btn-sprint" class="act-btn sprint" aria-label="Sprint, hold to run faster">
           <span class="act-key">SPRINT</span><small>hold to run</small>
@@ -75,7 +63,7 @@
         </button>
         <button id="btn-kick" class="act-btn kick" aria-label="Kick the ball, hold for power">
           <span class="charge-ring"></span>
-          <span class="act-key">KICK</span><small>hold = power</small>
+          <span id="btn-kick-key" class="act-key">KICK</span><small id="btn-kick-sub">hold = power</small>
         </button>
       </div>
     </div>
@@ -130,27 +118,25 @@
             <ul>
               <li><span class="key-pill">Joystick</span> move and aim the arrow</li>
               <li><span class="key-pill">SPRINT</span> hold to run faster</li>
-              <li><span class="key-pill">KICK</span> tap, or hold for power</li>
-              <li><span class="key-pill">PASS</span> pass to the ring, or call</li>
-              <li><span class="key-pill">SWITCH</span> take the nearest player</li>
-              <li><span class="key-pill">SLIDE</span> lunge into a tackle</li>
-              <li><span class="key-pill">JUMP</span> rise and head the ball</li>
+              <li><span class="key-pill">KICK</span> with the ball: tap or hold for power</li>
+              <li><span class="key-pill">SLIDE</span> without the ball: the same button makes a tackle</li>
+              <li><span class="key-pill">PASS</span> with the ball: pass to the ring</li>
+              <li><span class="key-pill">SWITCH</span> without the ball: the same button takes the nearest team mate</li>
             </ul>
           </div>
           <div class="ctrl-col">
             <div class="panel-label">KEYBOARD</div>
             <ul>
               <li><span class="key-pill">WASD</span> / arrows to move</li>
-              <li><span class="key-pill">SPACE</span> kick (hold = power)</li>
+              <li><span class="key-pill">SPACE</span> kick (hold = power) or slide tackle</li>
+              <li><span class="key-pill">F</span> or X to pass or switch player</li>
               <li><span class="key-pill">SHIFT</span> sprint</li>
-              <li><span class="key-pill">F</span> or X to pass / call</li>
-              <li><span class="key-pill">Q</span> or Tab to switch player</li>
-              <li><span class="key-pill">K</span> or C to slide</li>
-              <li><span class="key-pill">E</span> or J to jump</li>
+              <li><span class="key-pill">Q</span> or Tab to switch player without the ball</li>
+              <li><span class="key-pill">ESC</span> or P to pause</li>
             </ul>
           </div>
         </div>
-        <p class="menu-tip">Play sideways on a phone. The camera follows the ball and the nearest player, side-on from left to right. When you pass, control moves to the receiving team mate. Press <b>SWITCH</b> (<b>Q</b>) to take another team mate. The gold arrow on your ring shows your aim: point it at a teammate to pass to them, then press <b>PASS</b>. If no teammate is on the arrow, <b>PASS</b> plays the ball into space. Hold <b>SPRINT</b> to run faster while stamina lasts, and hold <b>KICK</b> for a power shot.</p>
+        <p class="menu-tip">Play sideways on a phone. The camera follows the ball and the nearest player, side-on from left to right. When you pass, control moves to the receiving team mate. The ball path is tracked live: when the ball rolls loose or a pass goes astray, control moves to the team mate who can reach it first. The gold arrow shows your aim: point it at a team mate and press <b>PASS</b>; with no team mate on the arrow, the ball goes into space. With the ball, <b>KICK</b> shoots (hold for power) and <b>PASS</b> passes. Without the ball, the same buttons become <b>SLIDE</b> and <b>SWITCH</b>. Hold <b>SPRINT</b> to run faster while stamina lasts.</p>
       </div>
       <div class="modal-actions row">
         <button id="btn-settings-close" class="btn btn-ghost">BACK</button>
