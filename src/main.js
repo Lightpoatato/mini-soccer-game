@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
+import './winter.css';
 import { QUALITY, detectDefaultQuality, FIELD, TEAMS, HOME_SKINS, AWAY_SKINS, BALL_SKINS, skinById } from './game/constants.js';
 import { Shop, SHOP_CATALOG } from './game/shop.js';
 import {
@@ -14,7 +15,7 @@ import { PlanarReflection } from './core/reflection.js';
 import { createStadium } from './core/stadium.js';
 import { PostFX } from './core/postfx.js';
 import { ParticleSystem } from './core/particles.js';
-import { Game } from './game/game.js';
+import { Game } from './game/winter-game.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
