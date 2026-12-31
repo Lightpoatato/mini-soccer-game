@@ -91,11 +91,19 @@
         <div class="menu-actions">
           <button id="btn-play" class="btn btn-primary"><span class="btn-icon">▶</span> PLAY MATCH</button>
           <button id="btn-shop" class="btn btn-ghost shop-open"><span id="coin-count" class="coin-chip">400</span> SHOP</button>
+          <button id="btn-settings" class="btn btn-ghost settings-open"><span class="btn-icon">⚙</span> SETTINGS</button>
           <div class="match-facts"><span>2:00 match</span><span>11 v 11</span><span id="fact-event">Winter Cup</span><span>You vs AI</span></div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="menu-panel">
+  <!-- ============================== SETTINGS ============================== -->
+  <div id="settings" class="overlay modal-overlay hidden">
+    <div class="modal settings-modal">
+      <div class="eyebrow">MATCH SETTINGS</div>
+      <h2>SETTINGS</h2>
+      <div class="settings-body">
         <div class="panel-block">
           <div class="panel-label">EVENT</div>
           <div class="segmented event-row">
@@ -142,7 +150,10 @@
             </ul>
           </div>
         </div>
-        <p class="menu-tip">Play sideways on a phone. The whole pitch is shown side-on, left to right. Press <b>SWITCH</b> (<b>Q</b>) to take control of the team mate nearest the ball. The gold arrow on your ring shows your aim: point it at a teammate to pass to them, then press <b>PASS</b>. If no teammate is on the arrow, <b>PASS</b> plays the ball into space. Hold <b>SPRINT</b> to run faster while stamina lasts, and hold <b>KICK</b> for a power shot.</p>
+        <p class="menu-tip">Play sideways on a phone. The camera follows the ball and the nearest player, side-on from left to right. When you pass, control moves to the receiving team mate. Press <b>SWITCH</b> (<b>Q</b>) to take another team mate. The gold arrow on your ring shows your aim: point it at a teammate to pass to them, then press <b>PASS</b>. If no teammate is on the arrow, <b>PASS</b> plays the ball into space. Hold <b>SPRINT</b> to run faster while stamina lasts, and hold <b>KICK</b> for a power shot.</p>
+      </div>
+      <div class="modal-actions row">
+        <button id="btn-settings-close" class="btn btn-ghost">BACK</button>
       </div>
     </div>
   </div>
@@ -172,16 +183,8 @@
       <div class="modal-actions">
         <button id="btn-resume" class="btn btn-primary">RESUME</button>
         <button id="btn-restart" class="btn btn-ghost">RESTART MATCH</button>
+        <button id="btn-settings-pause" class="btn btn-ghost">SETTINGS</button>
         <button id="btn-quit" class="btn btn-ghost">MAIN MENU</button>
-      </div>
-      <div class="panel-block modal-quality">
-        <div class="panel-label">GRAPHICS QUALITY</div>
-        <div class="segmented quality-row">
-          <button class="quality-btn" data-setting="auto">Auto</button>
-          <button class="quality-btn" data-setting="low">Low</button>
-          <button class="quality-btn" data-setting="medium">Medium</button>
-          <button class="quality-btn" data-setting="high">High</button>
-        </div>
       </div>
     </div>
   </div>
