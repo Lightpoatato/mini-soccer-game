@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
-import { QUALITY, detectDefaultQuality, FIELD, TEAMS } from './game/constants.js';
+import { QUALITY, detectDefaultQuality, FIELD, TEAMS, HOME_SKINS, AWAY_SKINS, BALL_SKINS, skinById } from './game/constants.js';
+import { Shop, SHOP_CATALOG } from './game/shop.js';
 import {
   makePitchTextures, makeBallTextures, makeCrowdTextures, makeAdTexture,
   makeBlobTexture, makeGlowTexture, makeFabricNormal, makeFlagTexture,
@@ -29,10 +30,20 @@ const dom = {
   rotate: $('#rotate'),
   desktopHint: $('#desktop-hint'),
   pause: $('#pause'), btnResume: $('#btn-resume'), btnRestart: $('#btn-restart'), btnQuit: $('#btn-quit'),
-  end: $('#end'), endTitle: $('#end-title'), endScore: $('#end-score'), endSub: $('#end-sub'), btnAgain: $('#btn-again'), btnEndMenu: $('#btn-end-menu'),
+  end: $('#end'), endEyebrow: $('#end-eyebrow'), endTitle: $('#end-title'), endScore: $('#end-score'), endSub: $('#end-sub'), btnAgain: $('#btn-again'), btnEndMenu: $('#btn-end-menu'),
   goalBanner: $('#goal-banner'), goalTitle: $('#goal-title'), goalSub: $('#goal-sub'),
   phaseBanner: $('#phase-banner'),
+  brandEvent: $('#brand-event'), menuEyebrow: $('#menu-eyebrow'), menuTagline: $('#menu-tagline'),
+  factEvent: $('#fact-event'), eventNote: $('#event-note'),
+  btnShop: $('#btn-shop'), coinCount: $('#coin-count'),
+  shop: $('#shop'), shopTitle: $('#shop-title'), shopCoins: $('#shop-coins'), shopTabs: $('#shop-tabs'),
+  shopGrid: $('#shop-grid'), shopStatus: $('#shop-status'), btnShopClose: $('#btn-shop-close'),
 };
+
+const clubShop = new Shop();
+let shopTab = 'home';
+let shopMessage = '';
+const shopDefaultNote = 'Earn coins in matches. Winter Cup goals and wins pay double. Kits equipped here are worn in Night League; the Winter Cup uses the frost event kits.';
 
 const isTouch = (navigator.maxTouchPoints > 0) || window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
 if (isTouch) document.body.classList.add('touch');
@@ -78,7 +89,7 @@ function resolveQuality(setting) {
 }
 
 function syncQualityButtons() {
-  $$('.quality-btn').forEach((b) => b.classList.toggle('active', b.dataset.setting === qualitySetting));
+  $$('.quality-btn[data-setting]').forEach((b) => b.classList.toggle('active', b.dataset.setting === qualitySetting));
 }
 
 // ------------------------------------------------------------------ boot
@@ -110,11 +121,14 @@ async function boot() {
   dom.loaderText.textContent = 'Painting the pitch…';
   await nextFrame();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  dom.loaderText.textContent = 'Painting the pitch…';
   textures = {
     pitch: makePitchTextures(aniso),
+    pitchSnow: makePitchTextures(aniso, true),
     ball: makeBallTextures(aniso),
     crowd: makeCrowdTextures(4),
-    ads: makeAdTexture(),
+    ads: makeAdTexture(false),
+    adsSnow: makeAdTexture(true),
     blob: makeBlobTexture(),
     glow: makeGlowTexture(),
     fabric: makeFabricNormal(),
@@ -140,8 +154,10 @@ async function boot() {
   postfx = new PostFX(renderer, scene, camera, quality);
   postfx.build(window.innerWidth, window.innerHeight, pr, quality);
 
+  const loadout = clubShop.getLoadout();
   game = new Game({
     scene, camera, textures, particles, stadium, postfx, sssLight, qualityName,
+    homeKit: loadout.homeKit, awayKit: loadout.awayKit, winter: loadout.winter, ballTint: loadout.ballTint,
     events: {
       onKickoff: () => { hideGoalBanner(); setScore(); showPhaseBanner('KICK OFF', 950); syncHud(); },
       onPlayStart: () => { showPhaseBanner('GO!', 600); },
@@ -156,9 +172,11 @@ async function boot() {
   bindUI();
   bindInput();
   syncHud();
+  applyWeather(loadout.winter);
+  syncEventUI();
 
   // expose a small debug handle for automated checks
-  window.__FLARE__ = { game, renderer, scene, camera, postfx, stadium, particles, reflection, textures, get quality() { return qualityName; } };
+  window.__FLARE__ = { game, renderer, scene, camera, postfx, stadium, particles, reflection, textures, clubShop, get quality() { return qualityName; } };
 
   lastFrame = performance.now() / 1000;
   requestAnimationFrame(frame);
@@ -203,6 +221,116 @@ function onResize() {
   reflection.setSize(w, h, pr, quality.reflection);
   simAcc = 0;
   if (game && changed) game.camSnap = true;
+}
+
+// ------------------------------------------------------------------ weather / event / shop
+function applyWeather(winter) {
+  if (!renderer || !scene || !lights) return;
+  if (!lights._base) {
+    lights._base = {
+      sun: lights.sun.intensity, hemi: lights.hemi.intensity, fill: lights.fill.intensity,
+      spots: lights.spots.map((s) => s.intensity),
+    };
+  }
+  const base = lights._base;
+  if (winter) {
+    // Snow is bright: use lower, cooler light so the white pitch does not blow out.
+    scene.fog.color.setHex(0x33445f); scene.fog.density = 0.0068;
+    renderer.setClearColor(0x223247, 1);
+    lights.sun.color.setHex(0xdfeaff); lights.sun.intensity = base.sun * 0.52;
+    lights.hemi.color.setHex(0xcfe2ff); lights.hemi.groundColor.setHex(0x8296b0); lights.hemi.intensity = base.hemi * 0.72;
+    lights.fill.intensity = base.fill * 0.6;
+    lights.spots.forEach((s, i) => { s.intensity = base.spots[i] * 0.55; });
+  } else {
+    scene.fog.color.setHex(0x0f1a32); scene.fog.density = 0.0062;
+    renderer.setClearColor(0x060a14, 1);
+    lights.sun.color.setHex(0xffd6ad); lights.sun.intensity = base.sun;
+    lights.hemi.color.setHex(0x7fa8ff); lights.hemi.groundColor.setHex(0x153226); lights.hemi.intensity = base.hemi;
+    lights.fill.intensity = base.fill;
+    lights.spots.forEach((s, i) => { s.intensity = base.spots[i]; });
+  }
+}
+
+function eventMult() { return clubShop.event === 'winter' ? 2 : 1; }
+
+function syncCoins() {
+  dom.coinCount.textContent = `${clubShop.coins} coins`;
+  dom.shopCoins.textContent = String(clubShop.coins);
+}
+
+function syncEventUI() {
+  const winter = clubShop.event === 'winter';
+  $$('.event-btn').forEach((b) => b.classList.toggle('active', b.dataset.event === clubShop.event));
+  dom.brandEvent.textContent = winter ? 'WINTER CUP' : 'NIGHT LEAGUE';
+  dom.menuEyebrow.textContent = winter ? 'WINTER CUP · 11V11 FOOTBALL' : 'NIGHT LEAGUE · 11V11 FOOTBALL';
+  dom.menuTagline.innerHTML = winter
+    ? 'Winter Cup football. <b>Full-size 11-a-side.</b><br />A snow-covered pitch, falling snow, frost kits and double coins.'
+    : 'Floodlit football. <b>Full-size 11-a-side.</b><br />A wet pitch, quick feet and one trophy on the line.';
+  dom.factEvent.textContent = winter ? 'Winter Cup' : 'Night League';
+  dom.eventNote.textContent = winter
+    ? 'Winter Cup: snow pitch, falling snow, frost kits for both teams. Goals and wins pay double coins.'
+    : 'Night League: wet grass pitch under floodlights. Equip kits from the shop. Normal coin payouts.';
+  dom.hud.classList.toggle('winter', winter);
+  syncCoins();
+}
+
+function applyLoadout() {
+  const lo = clubShop.getLoadout();
+  if (game) game.setLoadout(lo);
+  applyWeather(lo.winter);
+  syncEventUI();
+}
+
+function hexCss(hex) { return `#${hex.toString(16).padStart(6, '0')}`; }
+
+function openShop() {
+  shopTab = 'home';
+  shopMessage = '';
+  dom.shop.classList.remove('hidden');
+  renderShop();
+}
+
+function closeShop() {
+  dom.shop.classList.add('hidden');
+}
+
+function renderShop() {
+  syncCoins();
+  dom.shopTabs.innerHTML = SHOP_CATALOG.map((c) =>
+    `<button class="quality-btn shop-tab${c.key === shopTab ? ' active' : ''}" data-tab="${c.key}">${c.label}</button>`).join('');
+  const cat = SHOP_CATALOG.find((c) => c.key === shopTab) || SHOP_CATALOG[0];
+  dom.shopTitle.textContent = shopTab === 'ball' ? 'BALL LOCKER' : 'KIT LOCKER';
+  dom.shopStatus.textContent = shopMessage || shopDefaultNote;
+  dom.shopGrid.innerHTML = cat.items.map((item) => {
+    const owned = clubShop.isOwned(cat.key, item.id);
+    const equipped = !item.event && clubShop.isEquipped(cat.key, item.id);
+    let btn;
+    if (item.event) btn = '<button class="shop-btn event" disabled>WINTER CUP KIT</button>';
+    else if (equipped) btn = '<button class="shop-btn equipped" disabled>EQUIPPED</button>';
+    else if (owned) btn = `<button class="shop-btn equip" data-buy="${cat.key}:${item.id}">EQUIP</button>`;
+    else btn = `<button class="shop-btn buy" data-buy="${cat.key}:${item.id}">BUY · ${item.price}</button>`;
+    const preview = cat.key === 'ball'
+      ? `<div class="ball-preview" style="--ball-col:${item.colorCss}"><i></i></div>`
+      : `<div class="kit-preview" style="--shirt:${hexCss(item.shirt)};--accent:${hexCss(item.accent)};--shorts:${hexCss(item.shorts)};--socks:${hexCss(item.socks)}"><span class="kp-shirt"></span><span class="kp-shorts"></span><span class="kp-socks"></span></div>`;
+    return `<div class="shop-card${equipped ? ' is-equipped' : ''}${item.event ? ' is-event' : ''}">${preview}<div class="shop-name">${item.name}</div><div class="shop-blurb">${item.blurb}</div>${btn}</div>`;
+  }).join('');
+}
+
+function handleShopClick(e) {
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { shopTab = tab.dataset.tab; shopMessage = ''; renderShop(); return; }
+  const buy = e.target.closest('[data-buy]');
+  if (!buy) return;
+  const [cat, id] = buy.dataset.buy.split(':');
+  const res = clubShop.buy(cat, id);
+  if (res.ok) {
+    shopMessage = res.bought ? 'Unlocked! It is worn in Night League matches.' : 'Equipped for Night League matches.';
+    applyLoadout();
+    renderShop();
+  } else if (res.reason === 'coins') {
+    shopMessage = 'Not enough coins. Play matches to earn more.';
+    renderShop();
+  }
 }
 
 // ------------------------------------------------------------------ HUD / overlays
@@ -271,7 +399,12 @@ function handleGoal(info) {
   const sub = info.ownGoal
     ? `${info.teamName} · own goal by ${info.ownScorer || 'the defender'}`
     : `${info.teamName} · ${info.scorer}${info.isUserScorer && info.scorer !== 'You' ? ' (You)' : ''}`;
-  dom.goalSub.textContent = `${sub} · ${info.home} – ${info.away}`;
+  let goalLine = `${sub} · ${info.home} – ${info.away}`;
+  if (info.team === 0 && !info.ownGoal) {
+    const gain = clubShop.addCoins(50 * eventMult());
+    if (gain) { goalLine += ` · +${gain} coins`; syncCoins(); }
+  }
+  dom.goalSub.textContent = goalLine;
   dom.goalBanner.classList.remove('show');
   void dom.goalBanner.offsetWidth;
   dom.goalBanner.classList.add('show');
@@ -311,13 +444,19 @@ function handleEnd(info) {
   dom.btnSprint?.classList.remove('pressed', 'sprinting', 'exhausted');
   dom.end.classList.remove('win', 'lose', 'draw');
   dom.end.classList.add(info.result);
+  dom.endEyebrow.textContent = clubShop.event === 'winter' ? 'FULL TIME · 11V11 WINTER CUP' : 'FULL TIME · 11V11 NIGHT LEAGUE';
   dom.endTitle.textContent = info.result === 'win' ? 'YOU WIN!' : info.result === 'lose' ? 'YOU LOSE' : 'DRAW';
   dom.endScore.innerHTML = `<span class="h">FLARE</span><b>${info.home}</b><i>:</i><b>${info.away}</b><span class="a">RIVALS</span>`;
-  dom.endSub.textContent = info.result === 'win'
-    ? 'The night belongs to Flare FC. The crowd is on its feet.'
+  const endBase = info.result === 'win'
+    ? (clubShop.event === 'winter' ? 'Winter Cup champions! The crowd is on its feet.' : 'The night belongs to Flare FC. The crowd is on its feet.')
     : info.result === 'lose'
       ? 'Rivals took this one. Regroup and go again.'
-      : 'An even night under the floodlights. One more?';
+      : 'An even match under the lights. One more?';
+  const baseCoins = info.result === 'win' ? 250 : info.result === 'draw' ? 100 : 20;
+  const earned = clubShop.addCoins(baseCoins * eventMult());
+  dom.endSub.textContent = earned ? `${endBase} +${earned} coins.` : endBase;
+  syncCoins();
+  if (!dom.shop.classList.contains('hidden')) renderShop();
   syncHud();
 }
 
@@ -339,6 +478,7 @@ function setPaused(value) {
 
 function startMatch() {
   paused = false;
+  closeShop();
   dom.menu.classList.add('hidden');
   dom.end.classList.add('hidden');
   dom.pause.classList.add('hidden');
@@ -376,9 +516,16 @@ function bindUI() {
   dom.btnQuit.addEventListener('click', quitToMenu);
   dom.btnAgain.addEventListener('click', startMatch);
   dom.btnEndMenu.addEventListener('click', quitToMenu);
-  $$('.quality-btn').forEach((b) => {
+  $$('.quality-btn[data-setting]').forEach((b) => {
     b.addEventListener('click', () => applyQuality(b.dataset.setting));
   });
+  dom.btnShop.addEventListener('click', openShop);
+  dom.btnShopClose.addEventListener('click', closeShop);
+  $$('.event-btn').forEach((b) => {
+    b.addEventListener('click', () => { clubShop.setEvent(b.dataset.event); applyLoadout(); });
+  });
+  dom.shopTabs.addEventListener('click', handleShopClick);
+  dom.shopGrid.addEventListener('click', handleShopClick);
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
   document.addEventListener('visibilitychange', () => {
@@ -489,6 +636,10 @@ function bindInput() {
     keyInput.x = x; keyInput.y = y;
   };
   window.addEventListener('keydown', (e) => {
+    if (!dom.shop.classList.contains('hidden')) {
+      if (e.code === 'Escape') { e.preventDefault(); closeShop(); }
+      return;
+    }
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (game && (game.phase === 'play' || game.phase === 'kickoff' || game.phase === 'goal')) {
         e.preventDefault();
@@ -605,6 +756,6 @@ boot().then(() => {
   console.error('[FLARE FC] boot failed', err);
   dom.loading.classList.add('error');
   dom.loaderText.textContent = 'Could not start the match.';
-  dom.loaderError.textContent = String(err && err.message ? err.message : err);
+  dom.loaderError.textContent = err && err.message ? err.message : String(err);
   dom.loaderError.classList.remove('hidden');
 });
