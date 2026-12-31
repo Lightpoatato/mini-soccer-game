@@ -6,6 +6,7 @@ import { Game as BaseGame } from './game.js';
 import './player-kit.js';
 import './wide-camera.js';
 import './switch-player.js';
+import './keeper.js';
 
 function gkKit(teamKit, numberColor) {
   return {
