@@ -1,47 +1,47 @@
 // Shared dimensions, tuning and quality presets.
 // World axes: X runs goal to goal (home attacks +X), Z runs across the pitch, Y is up.
-// The pitch is full size (105 m x 68 m) with real penalty areas and a centre circle.
+// The pitch is compact (76 m x 50 m) so 11v11 play is tight and busy.
 
 export const FIELD = {
-  HALF_X: 52.5,        // goal line (105 m long pitch)
-  HALF_Z: 34,          // touchline (68 m wide pitch)
-  GRASS_HALF_X: 57.5,  // grass mesh extends under the boards to the stands
-  GRASS_HALF_Z: 37.2,
+  HALF_X: 38,          // goal line (76 m long pitch)
+  HALF_Z: 25,          // touchline (50 m wide pitch)
+  GRASS_HALF_X: 43,    // grass mesh extends under the boards to the stands
+  GRASS_HALF_Z: 28.2,
   BALL_R: 0.22,
   GOAL_HALF_Z: 3.66,   // 7.32 m goal
   GOAL_H: 2.44,
   GOAL_DEPTH: 2.1,
   POST_R: 0.07,
-  PENALTY_DEPTH: 16.5,
-  PENALTY_HALF_Z: 20.16,
-  GOAL_AREA_DEPTH: 5.5,
-  GOAL_AREA_HALF_Z: 9.16,
-  PENALTY_SPOT: 11,
-  CENTRE_R: 9.15,
+  PENALTY_DEPTH: 12,
+  PENALTY_HALF_Z: 15,
+  GOAL_AREA_DEPTH: 4,
+  GOAL_AREA_HALF_Z: 7,
+  PENALTY_SPOT: 8,
+  CENTRE_R: 7,
   CORNER_R: 1.0,
-  BOARD_Z: 35.1,
-  BOARD_X: 52.72, // caged end boards sit right behind the goal line, outside the goal opening
+  BOARD_Z: 26.1,
+  BOARD_X: 38.22, // caged end boards sit right behind the goal line, outside the goal opening
   // Ball rebounds a little before the boards and players can stand closer to the
   // boards than the resting ball, so a ball near a board or in a corner stays reachable.
-  BALL_WALL_Z: 34.5,
-  BALL_WALL_X: 52.12,
-  PLAYER_WALL_Z: 34.76,
-  PLAYER_WALL_X: 52.38,
-  NET_X: 54.78,
+  BALL_WALL_Z: 25.5,
+  BALL_WALL_X: 37.62,
+  PLAYER_WALL_Z: 25.76,
+  PLAYER_WALL_X: 37.88,
+  NET_X: 40.28,
   PLAYER_R: 0.4,
   GRAVITY: 12.5,
   MATCH_TIME: 120,
   // Stadium bowl dimensions used by the stands, boards, walls and floodlights.
-  STAND_Z_FRONT: 37.35,
-  STAND_Z_BACK: 44.25,
-  STAND_X_FRONT: 58.55,
-  STAND_X_BACK: 64.75,
-  STAND_LONG_HALF_X: 58.5,
-  STAND_END_HALF_Z: 48.0,
+  STAND_Z_FRONT: 28.35,
+  STAND_Z_BACK: 35.25,
+  STAND_X_FRONT: 44.05,
+  STAND_X_BACK: 50.25,
+  STAND_LONG_HALF_X: 44.0,
+  STAND_END_HALF_Z: 39.0,
   STAND_Y_IN: 1.12,
   STAND_Y_OUT: 8.3,
-  MAST_X: 56.8,
-  MAST_Z: 39.4,
+  MAST_X: 42.3,
+  MAST_Z: 30.4,
 };
 
 export const QUALITY = {
