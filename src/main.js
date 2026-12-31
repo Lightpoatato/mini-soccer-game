@@ -27,7 +27,9 @@ const dom = {
   menu: $('#menu'), btnPlay: $('#btn-play'),
   hud: $('#hud'), scoreHome: $('#score-home'), scoreAway: $('#score-away'), timer: $('#timer'), btnPause: $('#btn-pause'),
   touch: $('#touch'), joystick: $('#joystick'), stickZone: $('#stick-zone'), knob: $('#joystick-knob'),
-  btnKick: $('#btn-kick'), btnSlide: $('#btn-slide'), btnJump: $('#btn-jump'), btnPass: $('#btn-pass'), btnSprint: $('#btn-sprint'), btnSwitch: $('#btn-switch'),
+  btnKick: $('#btn-kick'), btnPass: $('#btn-pass'), btnSprint: $('#btn-sprint'),
+  btnKickKey: $('#btn-kick-key'), btnKickSub: $('#btn-kick-sub'),
+  btnPassKey: $('#btn-pass-key'), btnPassSub: $('#btn-pass-sub'),
   rotate: $('#rotate'),
   desktopHint: $('#desktop-hint'),
   pause: $('#pause'), btnResume: $('#btn-resume'), btnRestart: $('#btn-restart'), btnQuit: $('#btn-quit'),
@@ -375,12 +377,52 @@ function updateHud() {
   let charge = 0;
   if (user && user.state === 'kick') charge = Math.max(0, Math.min(1, (user.kickPower - 0.62) / 0.38));
   dom.btnKick.style.setProperty('--deg', `${Math.round(charge * 360)}deg`);
-  dom.btnKick.classList.toggle('charged', charge > 0.05);
+  dom.btnKick.classList.toggle('charged', charge > 0.05 && holdingBall());
+  syncActionButtons();
   // sprint stamina meter on the SPRINT button
   const stamina = Math.max(0, Math.min(1, game.stamina ?? 1));
   dom.btnSprint.style.setProperty('--stamina', stamina.toFixed(3));
   dom.btnSprint.classList.toggle('sprinting', !!game.sprinting);
   dom.btnSprint.classList.toggle('exhausted', !!(game.sprintLocked || stamina < 0.2));
+}
+
+// With the ball KICK and PASS are active. Without the ball the same buttons
+// become SLIDE and SWITCH. No jump, no separate buttons, no call for the ball.
+function holdingBall() {
+  return !!(game && game.userHasBallNow && game.userHasBallNow());
+}
+
+function syncActionButtons() {
+  if (!game) return;
+  const holding = holdingBall();
+  if (lastHud.holding === holding) return;
+  lastHud.holding = holding;
+  dom.btnKickKey.textContent = holding ? 'KICK' : 'SLIDE';
+  dom.btnKickSub.textContent = holding ? 'hold = power' : 'tackle';
+  dom.btnKick.classList.toggle('slide-mode', !holding);
+  dom.btnKick.setAttribute('aria-label', holding ? 'Kick the ball, hold for power' : 'Slide tackle');
+  dom.btnPassKey.textContent = holding ? 'PASS' : 'SWITCH';
+  dom.btnPassSub.textContent = holding ? 'to mate' : 'player';
+  dom.btnPass.classList.toggle('switch-mode', !holding);
+  dom.btnPass.setAttribute('aria-label', holding ? 'Pass the ball to the team mate on the aim arrow' : 'Switch to the team mate nearest the ball');
+}
+
+function kickAction(e) {
+  if (!game) return false;
+  if (holdingBall()) {
+    kickPointerId = e?.pointerId ?? null;
+    game.input.kickHeld = true;
+    game.requestKick();
+    return true;
+  }
+  game.requestSlide();
+  return false;
+}
+
+function passAction() {
+  if (!game) return;
+  if (holdingBall()) game.requestPass();
+  else game.switchPlayer();
 }
 
 function showMenu() {
@@ -622,27 +664,19 @@ function bindInput() {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   };
   press(dom.btnKick,
-    (e) => {
-      kickPointerId = e.pointerId;
-      if (!game) return;
-      game.input.kickHeld = true;
-      game.requestKick();
-    },
+    (e) => { kickAction(e); },
     () => {
       kickPointerId = null;
       if (game) game.input.kickHeld = false;
     });
-  press(dom.btnSlide, () => { if (game) game.requestSlide(); });
-  press(dom.btnJump, () => { if (game) game.requestJump(); });
-  press(dom.btnSwitch, () => { if (game) game.switchPlayer(); });
-  press(dom.btnPass, () => { if (game) game.requestPass(); });
+  press(dom.btnPass, () => { passAction(); });
   press(dom.btnSprint,
     () => { if (game) { game.input.sprintHeld = true; game.input.sprint = true; } },
     () => { if (game) { game.input.sprintHeld = false; game.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight'); } });
 
   // ---- keyboard
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyJ', 'KeyK', 'KeyC', 'KeyF', 'KeyX', 'KeyQ', 'Tab']);
+  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyX', 'KeyQ', 'Tab']);
   const updateKeys = () => {
     if (joy.active) return;
     let x = 0, y = 0;
@@ -686,21 +720,15 @@ function bindInput() {
     updateKeys();
     if (e.repeat) return;
     if (e.code === 'Space') {
-      game.input.kickHeld = true;
-      game.requestKick();
+      const kicked = kickAction();
       dom.btnKick.classList.add('pressed');
-    } else if (e.code === 'KeyK' || e.code === 'KeyC') {
-      game.requestSlide();
-    } else if (e.code === 'KeyE' || e.code === 'KeyJ') {
-      game.requestJump();
+      if (!kicked) setTimeout(() => dom.btnKick.classList.remove('pressed'), 160);
     } else if (e.code === 'KeyF' || e.code === 'KeyX') {
-      game.requestPass();
+      passAction();
       dom.btnPass.classList.add('pressed');
       setTimeout(() => dom.btnPass.classList.remove('pressed'), 160);
     } else if (e.code === 'KeyQ' || e.code === 'Tab') {
       game.switchPlayer();
-      dom.btnSwitch.classList.add('pressed');
-      setTimeout(() => dom.btnSwitch.classList.remove('pressed'), 160);
     }
   });
   window.addEventListener('keyup', (e) => {
