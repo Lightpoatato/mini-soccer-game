@@ -88,7 +88,7 @@ function resolveQuality(setting) {
 }
 
 function syncQualityButtons() {
-  $$('.quality-btn').forEach((b) => b.classList.toggle('active', b.dataset.setting === qualitySetting));
+  $$('.quality-row .quality-btn').forEach((b) => b.classList.toggle('active', b.dataset.setting === qualitySetting));
 }
 
 // ------------------------------------------------------------------ boot
@@ -545,7 +545,7 @@ function bindUI() {
   dom.btnQuit.addEventListener('click', quitToMenu);
   dom.btnAgain.addEventListener('click', startMatch);
   dom.btnEndMenu.addEventListener('click', quitToMenu);
-  $$('.quality-btn').forEach((b) => {
+  $$('.quality-row .quality-btn').forEach((b) => {
     b.addEventListener('click', () => applyQuality(b.dataset.setting));
   });
   window.addEventListener('resize', onResize);
