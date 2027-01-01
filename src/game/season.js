@@ -294,12 +294,12 @@ function countCup(game) {
   const win = home > away, draw = home === away;
   cup.results.push(win ? 'W' : draw ? 'D' : 'L');
   cup.points += win ? 3 : draw ? 1 : 0;
-  let bonus = win ? 150 : draw ? 60 : 20;
+  let bonus = win ? 70 : draw ? 30 : 10;
   let finalLine = '';
   if (cup.round >= 2) {
     cup.done = true;
     cup.champion = cup.points >= 7;
-    if (cup.champion) { cup.trophies++; bonus += 300; finalLine = ' 🏆 FLARE CUP CHAMPIONS! +300 bonus.'; }
+    if (cup.champion) { cup.trophies++; bonus += 150; finalLine = ' 🏆 FLARE CUP CHAMPIONS! +150 bonus.'; }
     else finalLine = ` Cup run over: ${cup.points} points. 7 points wins the Cup.`;
   } else {
     cup.round++;
