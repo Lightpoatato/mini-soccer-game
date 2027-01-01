@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import './winter.css';
+import './game/loader.css';
 import { QUALITY, detectDefaultQuality, FIELD, TEAMS, HOME_SKINS, AWAY_SKINS, BALL_SKINS, skinById } from './game/constants.js';
 import { Shop, SHOP_CATALOG } from './game/shop.js';
 import {
@@ -16,13 +17,19 @@ import { createStadium } from './core/stadium.js';
 import { PostFX } from './core/postfx.js';
 import { ParticleSystem } from './core/particles.js';
 import { Game } from './game/winter-game.js';
+import { binds, hasBind, boundActions } from './game/keybinds.js';
+import { pollGamepad } from './game/gamepad.js';
+
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.1.0';
+const APP_BUILD = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev';
+if (typeof window !== 'undefined') window.__FLARE_APP__ = { version: APP_VERSION, build: APP_BUILD };
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 const STEP = 1 / 120;
 
 const dom = {
-  loading: $('#loading'), loaderError: $('#loader-error'), loaderText: $('#loader-text'),
+  loading: $('#loading'), loaderError: $('#loader-error'), loaderText: $('#loader-text'), loaderClick: $('#loader-click'),
   canvas: $('#game-canvas'),
   menu: $('#menu'), btnPlay: $('#btn-play'),
   hud: $('#hud'), scoreHome: $('#score-home'), scoreAway: $('#score-away'), timer: $('#timer'), btnPause: $('#btn-pause'),
@@ -56,6 +63,7 @@ else document.body.classList.add('desktop');
 // Phones are played sideways. In portrait a full-screen rotate overlay pauses the
 // game and hides the HUD/touch controls; rotating back resumes play.
 let orientationBlocked = false;
+let controlsReady = false; // false until the input state below exists
 function updateOrientation() {
   const nowBlocked = isTouch && window.innerHeight > window.innerWidth;
   const changed = nowBlocked !== orientationBlocked;
@@ -79,13 +87,25 @@ let qualitySetting = localStorage.getItem('flare-quality') || 'auto';
 let qualityName = 'medium';
 let quality = QUALITY.medium;
 let goalTimer = null, phaseTimer = null, lastHud = {};
+// Loading screen: it stays up until the first frame is ready, then waits for a click.
+let loaderReady = false;
+let loaderDismissed = false;
+let loaderHideTimer = 0;
+let padPrev = {};
 
 const joy = { active: false, id: null, x: 0, y: 0, cx: 0, cy: 0, radius: 52 };
 function updateJoyRadius() { joy.radius = window.innerHeight <= 440 ? 46 : 52; }
 updateJoyRadius();
 const keyInput = { x: 0, y: 0 };
 const keys = new Set();
+controlsReady = true;
 let kickPointerId = null;
+function anyKeyDown(action) {
+  const list = binds[action];
+  if (!list) return false;
+  for (const c of list) if (keys.has(c)) return true;
+  return false;
+}
 
 function resolveQuality(setting) {
   if (setting === 'auto') return detectDefaultQuality();
@@ -189,6 +209,53 @@ async function boot() {
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
+
+// ------------------------------------------------------------------ loading screen
+function setLoaderReady() {
+  if (loaderReady || loaderDismissed) return;
+  loaderReady = true;
+  dom.loading.classList.add('ready');
+  if (dom.loaderText) dom.loaderText.textContent = 'Ready';
+  if (dom.loaderClick) {
+    dom.loaderClick.textContent = document.body.classList.contains('touch') ? 'TAP ANYWHERE TO CONTINUE' : 'CLICK ANYWHERE TO CONTINUE';
+    dom.loaderClick.classList.remove('hidden');
+  }
+}
+
+function dismissLoader() {
+  if (!loaderReady || loaderDismissed) return;
+  loaderDismissed = true;
+  window.clearTimeout(loaderHideTimer);
+  dom.loading.classList.remove('ready');
+  dom.loading.classList.add('leaving');
+  loaderHideTimer = window.setTimeout(() => dom.loading.classList.add('hidden'), 260);
+  lastFrame = performance.now() / 1000;
+  simAcc = 0;
+}
+
+function bindLoader() {
+  dom.loading.addEventListener('pointerdown', (e) => {
+    if (!loaderReady || loaderDismissed) return;
+    e.preventDefault();
+    dismissLoader();
+  });
+  // Block game keys while loading. Enter, Space, A or Start continue.
+  window.addEventListener('keydown', (e) => {
+    if (loaderDismissed) return;
+    e.stopImmediatePropagation();
+    if (!loaderReady) { e.preventDefault(); return; }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+      e.preventDefault();
+      dismissLoader();
+    }
+  }, true);
+}
+
+window.__flareLoading = {
+  get ready() { return loaderReady; },
+  get dismissed() { return loaderDismissed; },
+  dismiss: dismissLoader,
+};
 
 // ------------------------------------------------------------------ quality / resize
 function applyQuality(setting) {
@@ -454,7 +521,7 @@ function handleGoal(info) {
     : `${info.teamName} · ${info.scorer}${info.isUserScorer && info.scorer !== 'You' ? ' (You)' : ''}`;
   let goalLine = `${sub} · ${info.home} – ${info.away}`;
   if (info.team === 0 && !info.ownGoal) {
-    const gain = clubShop.addCoins(50 * eventMult());
+    const gain = clubShop.addCoins(30 * eventMult());
     if (gain) { goalLine += ` · +${gain} coins`; syncCoins(); }
   }
   dom.goalSub.textContent = goalLine;
@@ -506,7 +573,7 @@ function handleEnd(info) {
     : info.result === 'lose'
       ? 'Rivals took this one. Regroup and go again.'
       : 'An even match under the lights. One more?';
-  const baseCoins = info.result === 'win' ? 250 : info.result === 'draw' ? 100 : 20;
+  const baseCoins = info.result === 'win' ? 120 : info.result === 'draw' ? 45 : 10;
   const earned = clubShop.addCoins(baseCoins * eventMult());
   dom.endSub.textContent = earned ? `${endBase} +${earned} coins.` : endBase;
   syncCoins();
@@ -556,6 +623,7 @@ function quitToMenu() {
 }
 
 function releaseControls() {
+  if (!controlsReady) return;
   keys.clear(); keyInput.x = 0; keyInput.y = 0;
   joy.active = false; joy.id = null; joy.x = 0; joy.y = 0;
   joyResetVisual();
@@ -672,22 +740,25 @@ function bindInput() {
   press(dom.btnPass, () => { passAction(); });
   press(dom.btnSprint,
     () => { if (game) { game.input.sprintHeld = true; game.input.sprint = true; } },
-    () => { if (game) { game.input.sprintHeld = false; game.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight'); } });
+    () => { if (game) { game.input.sprintHeld = false; game.input.sprint = anyKeyDown('sprint'); } });
 
-  // ---- keyboard
-  const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const GAME_KEYS = new Set([...MOVE_KEYS, 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyX', 'KeyQ', 'Tab']);
+  // ---- keyboard (bindings come from Settings -> Key Bindings)
   const updateKeys = () => {
     if (joy.active) return;
     let x = 0, y = 0;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) y += 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) y -= 1;
+    if (anyKeyDown('right')) x += 1;
+    if (anyKeyDown('left')) x -= 1;
+    if (anyKeyDown('up')) y += 1;
+    if (anyKeyDown('down')) y -= 1;
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
     keyInput.x = x; keyInput.y = y;
   };
+  window.addEventListener('flare-keys-change', () => {
+    updateKeys();
+    if (game && !anyKeyDown('shoot')) game.input.kickHeld = false;
+  });
+  window.addEventListener('pointerdown', clearPadFocus, true);
   window.addEventListener('keydown', (e) => {
     if (!dom.settings.classList.contains('hidden')) {
       if (e.code === 'Escape') { e.preventDefault(); closeSettings(); }
@@ -697,7 +768,7 @@ function bindInput() {
       if (e.code === 'Escape') { e.preventDefault(); closeShop(); }
       return;
     }
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (e.code === 'Escape' || hasBind('pause', e.code)) {
       if (game && (game.phase === 'play' || game.phase === 'kickoff' || game.phase === 'goal')) {
         e.preventDefault();
         setPaused(!paused);
@@ -715,25 +786,27 @@ function bindInput() {
       }
       return;
     }
-    if (GAME_KEYS.has(e.code) && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) e.preventDefault();
+    const acts = boundActions(e.code);
+    const typing = e.target && /INPUT|TEXTAREA/.test(e.target.tagName);
+    if (!typing && (acts.length || e.code === 'Tab')) e.preventDefault();
     keys.add(e.code);
     updateKeys();
     if (e.repeat) return;
-    if (e.code === 'Space') {
+    if (acts.includes('shoot')) {
       const kicked = kickAction();
       dom.btnKick.classList.add('pressed');
       if (!kicked) setTimeout(() => dom.btnKick.classList.remove('pressed'), 160);
-    } else if (e.code === 'KeyF' || e.code === 'KeyX') {
+    } else if (acts.includes('pass')) {
       passAction();
       dom.btnPass.classList.add('pressed');
       setTimeout(() => dom.btnPass.classList.remove('pressed'), 160);
-    } else if (e.code === 'KeyQ' || e.code === 'Tab') {
+    } else if (acts.includes('switch')) {
       game.switchPlayer();
     }
   });
   window.addEventListener('keyup', (e) => {
     keys.delete(e.code);
-    if (e.code === 'Space') {
+    if (hasBind('shoot', e.code) && !anyKeyDown('shoot')) {
       if (game) game.input.kickHeld = false;
       dom.btnKick.classList.remove('pressed');
     }
@@ -747,6 +820,99 @@ function bindInput() {
   window.addEventListener('contextmenu', (e) => { if (isTouch) e.preventDefault(); });
 }
 
+// ------------------------------------------------------------------ gamepad / UI focus
+function padEdges(pad) {
+  const e = {};
+  if (!pad) return e;
+  for (const k of ['a', 'b', 'xBtn', 'start', 'up', 'down', 'left', 'right']) e[k] = !!pad[k] && !padPrev[k];
+  return e;
+}
+function isShown(el) { return !!el && !el.classList.contains('hidden'); }
+function topOverlay() {
+  const tut = document.getElementById('tutorial');
+  const market = document.getElementById('market');
+  if (isShown(tut)) return tut;
+  if (isShown(market)) return market;
+  if (isShown(dom.settings)) return dom.settings;
+  if (isShown(dom.shop)) return dom.shop;
+  if (isShown(dom.pause)) return dom.pause;
+  if (isShown(dom.end)) return dom.end;
+  return null;
+}
+function overlayFocusables(ov) {
+  const rev = ov.querySelector('#pack-reveal');
+  const scope = rev && !rev.classList.contains('hidden') ? rev : ov;
+  return Array.from(scope.querySelectorAll('button, [href], input, select, textarea'))
+    .filter((n) => !n.disabled && !n.classList.contains('hidden') && n.offsetParent !== null);
+}
+function clearPadFocus() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.pad-focus').forEach((n) => n.classList.remove('pad-focus'));
+}
+function padFocus(ov, dir) {
+  const list = overlayFocusables(ov);
+  if (!list.length) return;
+  let i = list.indexOf(document.activeElement);
+  if (i < 0) i = dir > 0 ? 0 : list.length - 1;
+  else i = (i + dir + list.length) % list.length;
+  clearPadFocus();
+  const el = list[i];
+  el.classList.add('pad-focus');
+  try { el.focus({ preventScroll: false }); } catch (err) { el.focus(); }
+}
+function padDefault(ov, list) {
+  const sel = ov.id === 'tutorial' ? '#btn-tut-next' : ov.id === 'end' ? '#btn-again' : ov.id === 'pause' ? '#btn-resume' : null;
+  const el = sel ? ov.querySelector(sel) : null;
+  return el && list.includes(el) ? el : list[0];
+}
+function padConfirm(ov) {
+  const list = overlayFocusables(ov);
+  if (!list.length) return;
+  let el = document.activeElement;
+  if (!el || !list.includes(el)) el = padDefault(ov, list);
+  clearPadFocus();
+  el.click();
+}
+function padBack(ov) {
+  if (ov.id === 'tutorial') {
+    const skip = document.getElementById('btn-tut-skip');
+    if (skip) skip.click();
+    return;
+  }
+  if (ov === dom.end) { dom.btnEndMenu.click(); return; }
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+}
+function handlePadUi(pad, edges) {
+  if (!pad) return;
+  if (!loaderDismissed) {
+    if (loaderReady && (edges.a || edges.start)) dismissLoader();
+    return;
+  }
+  if (orientationBlocked) return;
+  const ov = topOverlay();
+  if (ov) {
+    if (edges.up || edges.left) padFocus(ov, -1);
+    if (edges.down || edges.right) padFocus(ov, 1);
+    if (edges.a) padConfirm(ov);
+    else if (edges.b) padBack(ov);
+    else if (edges.start) {
+      if (ov === dom.pause) dom.btnResume.click();
+      else if (ov === dom.end) dom.btnAgain.click();
+      else if (ov.id === 'tutorial') { const n = document.getElementById('btn-tut-next'); if (n) n.click(); }
+    }
+    return;
+  }
+  if (game && game.phase === 'menu') {
+    if (edges.a || edges.start) dom.btnPlay.click();
+    return;
+  }
+  if (edges.start && game) {
+    if (paused) setPaused(false);
+    else if (game.phase === 'play' || game.phase === 'kickoff' || game.phase === 'goal') setPaused(true);
+    else if (game.phase === 'ended') dom.btnAgain.click();
+  }
+}
+
 // ------------------------------------------------------------------ main loop
 function frame(nowMs) {
   requestAnimationFrame(frame);
@@ -757,17 +923,45 @@ function frame(nowMs) {
   if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
   if (dt > 0.05) dt = 0.05; // clamp after slow frames / tab switches
 
+  // Gamepad: read it every frame so Start can resume a paused match.
+  const pad = pollGamepad();
+  const edges = padEdges(pad);
+  const prevPad = padPrev;
+  handlePadUi(pad, edges);
+  padPrev = pad || {};
+
   // Portrait on a touch phone: rotate overlay is up; keep the simulation frozen.
   if (orientationBlocked) return;
   if (paused) return;
 
-  // combine inputs: joystick has priority over keyboard
-  const src = joy.active ? joy : keyInput;
+  const overlayOpen = !!topOverlay() || !loaderDismissed;
+  const padPlay = !!pad && !overlayOpen && game && game.phase === 'play';
+  if (padPlay) {
+    if (edges.a) {
+      kickAction();
+      dom.btnKick.classList.add('pressed');
+    }
+    if (edges.b) {
+      passAction();
+      dom.btnPass.classList.add('pressed');
+      setTimeout(() => dom.btnPass.classList.remove('pressed'), 160);
+    }
+    if (edges.xBtn) game.switchPlayer();
+  }
+  if (prevPad.a && !(pad && pad.a) && game) {
+    game.input.kickHeld = false;
+    dom.btnKick.classList.remove('pressed');
+  }
+
+  // combine inputs: joystick first, then gamepad stick, then keyboard
+  let src = keyInput;
+  if (joy.active) src = joy;
+  else if (pad && (pad.x !== 0 || pad.y !== 0)) src = pad;
   // The camera is side-on with the pitch running left-right: right/left on the
   // stick moves along X, up/down moves along Z (up on screen is -Z).
   game.input.moveX = -src.y;
   game.input.moveY = src.x;
-  game.input.sprint = !!(game.input.sprintHeld || keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  game.input.sprint = !!(game.input.sprintHeld || anyKeyDown('sprint') || (pad && pad.sprint));
 
   const scale = game.getTimeScale();
   simAcc += dt * scale;
@@ -800,15 +994,15 @@ function frame(nowMs) {
   if (fxFrame) reflection.update(scene, camera);
   postfx.render(dt, t, game.motionSmooth, game.flash);
 
-  if (++framesRendered === 1) {
-    dom.loading.classList.add('hidden');
-  }
+  if (++framesRendered === 1) setLoaderReady();
 }
 
 // ------------------------------------------------------------------ start
+bindLoader();
 boot().then(() => {
   booted = true;
   syncQualityButtons();
+  setLoaderReady(); // also in portrait, where the frame loop stays frozen behind the rotate overlay
 }).catch((err) => {
   console.error('[FLARE FC] boot failed', err);
   dom.loading.classList.add('error');
