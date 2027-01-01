@@ -211,7 +211,7 @@ Game.prototype._startGoalKick = function (side) {
 };
 
 Game.prototype._checkOutOfBounds = function () {
-  if (this.phase !== 'play' || this.setPiece) return;
+  if (this.phase !== 'play' || this.setPiece || this._challenge) return;
   const b = this.ball;
   if (!b || b.heldBy) return;
   const overX = Math.abs(b.pos.x) - (FIELD.HALF_X + R);

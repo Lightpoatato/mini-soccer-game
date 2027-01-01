@@ -20,6 +20,7 @@ import { Game } from './game/winter-game.js';
 import { binds, hasBind, boundActions } from './game/keybinds.js';
 import { pollGamepad } from './game/gamepad.js';
 import { applyTheme, getTheme, setTheme, THEMES } from './game/striker-plus.js';
+import { initHub } from './hub.js';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.1.0';
 const APP_BUILD = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev';
@@ -46,6 +47,8 @@ const dom = {
   phaseBanner: $('#phase-banner'),
   brandEvent: $('#brand-event'), menuEyebrow: $('#menu-eyebrow'), menuTagline: $('#menu-tagline'),
   factEvent: $('#fact-event'), eventNote: $('#event-note'),
+  challengeHud: $('#challenge-hud'), chTitle: $('#ch-title'), chNote: $('#ch-note'),
+  chCells: [0, 1, 2].map((i) => ({ box: $(`#ch-c${i}`), label: $(`#ch-l${i}`), value: $(`#ch-v${i}`) })),
   btnShop: $('#btn-shop'), coinCount: $('#coin-count'),
   shop: $('#shop'), shopTitle: $('#shop-title'), shopCoins: $('#shop-coins'), shopTabs: $('#shop-tabs'),
   shopGrid: $('#shop-grid'), shopStatus: $('#shop-status'), btnShopClose: $('#btn-shop-close'),
@@ -217,7 +220,15 @@ async function boot() {
   syncEventUI();
 
   // expose a small debug handle for automated checks
-  window.__FLARE__ = { game, renderer, scene, camera, postfx, stadium, particles, reflection, textures, clubShop, sky, lights, floodlights, get quality() { return qualityName; }, get theme() { return getTheme(); } };
+  initHub({
+    startGame: hubStartGame, openShop, openSettings,
+    getEvent: () => clubShop.event, getCoins: () => clubShop.coins,
+  });
+  window.__flareUI = {
+    startGame: hubStartGame, openShop, openSettings, syncCoins,
+    getEvent: () => clubShop.event, getCoins: () => clubShop.coins, toast: window.__flareToast,
+  };
+  window.__FLARE__ = { game, renderer, scene, camera, postfx, stadium, particles, reflection, textures, clubShop, sky, lights, floodlights, get quality() { return qualityName; }, get theme() { return getTheme(); }, get mode() { return game.modeId || 'match'; } };
 
   lastFrame = performance.now() / 1000;
   requestAnimationFrame(frame);
@@ -352,7 +363,11 @@ function syncThemeUI() {
   $$('.theme-btn').forEach((b) => b.classList.toggle('active', b.dataset.theme === getTheme()));
 }
 
-function eventMult() { return clubShop.event === 'winter' ? 2 : 1; }
+function eventMult() {
+  const mode = game && game.modeId;
+  if (mode && mode !== 'match') return 1;
+  return clubShop.event === 'winter' ? 2 : 1;
+}
 
 function syncCoins() {
   dom.coinCount.textContent = `${clubShop.coins} coins`;
@@ -361,17 +376,20 @@ function syncCoins() {
 
 function syncEventUI() {
   const winter = clubShop.event === 'winter';
+  const mode = (game && game.modeId) || 'match';
   $$('.event-btn').forEach((b) => b.classList.toggle('active', b.dataset.event === clubShop.event));
-  dom.brandEvent.textContent = winter ? 'WINTER CUP' : 'NIGHT LEAGUE';
+  dom.brandEvent.textContent = mode === 'street' ? 'STREET 5S' : mode !== 'match' ? 'STRIKER ARC' : winter ? 'WINTER CUP' : 'NIGHT LEAGUE';
   dom.menuEyebrow.textContent = winter ? 'WINTER CUP · 11V11 FOOTBALL' : 'NIGHT LEAGUE · 11V11 FOOTBALL';
-  dom.menuTagline.innerHTML = winter
-    ? 'Winter Cup football. <b>Full-size 11-a-side.</b><br />A snow-covered pitch, falling snow, frost kits and double coins.'
-    : 'Floodlit football. <b>Full-size 11-a-side.</b><br />A wet pitch, quick feet and one trophy on the line.';
-  dom.factEvent.textContent = winter ? 'Winter Cup' : 'Night League';
+  if (dom.menuTagline) {
+    dom.menuTagline.innerHTML = winter
+      ? 'Winter Cup football. <b>Full-size 11-a-side.</b><br />A snow-covered pitch, falling snow, frost kits and double coins.'
+      : 'Floodlit football. <b>Full-size 11-a-side.</b><br />A wet pitch, quick feet and one trophy on the line.';
+  }
+  if (dom.factEvent) dom.factEvent.textContent = winter ? 'Winter Cup' : 'Night League';
   dom.eventNote.textContent = winter
     ? 'Winter Cup: snow pitch, falling snow, frost kits for both teams. Goals and wins pay double coins.'
     : 'Night League: wet grass pitch under floodlights. Equip kits from the shop. Normal coin payouts.';
-  dom.hud.classList.toggle('winter', winter);
+  dom.hud.classList.toggle('winter', winter && mode === 'match');
   syncCoins();
 }
 
@@ -446,7 +464,10 @@ function handleShopClick(e) {
 function syncHud() {
   if (!game) return;
   const inMatch = game.phase !== 'menu' && game.phase !== 'ended';
+  const ch = inMatch && !!(game.getChallengeHud && game.getChallengeHud());
   dom.hud.classList.toggle('show', inMatch);
+  dom.hud.classList.toggle('challenge', ch);
+  if (dom.challengeHud) dom.challengeHud.classList.toggle('hidden', !ch);
   dom.touch.classList.toggle('show', inMatch && isTouch);
   dom.desktopHint.classList.toggle('show', inMatch && !isTouch);
   if (!inMatch) {
@@ -460,6 +481,21 @@ function setScore() {
 }
 
 function updateHud() {
+  const ch = game.getChallengeHud ? game.getChallengeHud() : null;
+  if (ch) {
+    if (lastHud.chTitle !== ch.title) { dom.chTitle.textContent = ch.title; lastHud.chTitle = ch.title; }
+    const note = ch.note || '';
+    if (lastHud.chNote !== note) { dom.chNote.textContent = note; lastHud.chNote = note; }
+    for (let i = 0; i < 3; i++) {
+      const cell = ch.cells && ch.cells[i], el = dom.chCells[i];
+      if (!el) continue;
+      el.box.style.display = cell ? '' : 'none';
+      if (!cell) continue;
+      if (lastHud[`chL${i}`] !== cell[0]) { el.label.textContent = cell[0]; lastHud[`chL${i}`] = cell[0]; }
+      const val = String(cell[1]);
+      if (lastHud[`chV${i}`] !== val) { el.value.textContent = val; lastHud[`chV${i}`] = val; }
+    }
+  }
   const t = Math.max(0, Math.ceil(game.timeLeft));
   const text = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   if (lastHud.timer !== text) { dom.timer.textContent = text; lastHud.timer = text; }
@@ -531,7 +567,9 @@ function showMenu() {
   closeSettings();
   dom.end.classList.add('hidden');
   dom.menu.classList.remove('hidden');
+  window.__flareHub?.onMenuShown?.();
   syncQualityButtons();
+  syncEventUI();
   syncHud();
   lastFrame = performance.now() / 1000;
   simAcc = 0;
@@ -545,23 +583,28 @@ function hideGoalBanner() {
 function handleGoal(info) {
   const homeSide = info.team === 0;
   dom.goalBanner.classList.toggle('away', !homeSide);
-  dom.goalTitle.textContent = info.ownGoal ? 'OWN GOAL!' : 'GOAL!';
-  const sub = info.ownGoal
-    ? `${info.teamName} · own goal by ${info.ownScorer || 'the defender'}`
-    : `${info.teamName} · ${info.scorer}${info.isUserScorer && info.scorer !== 'You' ? ' (You)' : ''}`;
-  let goalLine = `${sub} · ${info.home} – ${info.away}`;
-  if (info.team === 0 && !info.ownGoal) {
-    const gain = clubShop.addCoins(30 * eventMult());
-    if (gain) { goalLine += ` · +${gain} coins`; syncCoins(); }
+  if (info.challenge) {
+    dom.goalTitle.textContent = info.challenge.title || 'GOAL!';
+    dom.goalSub.textContent = info.challenge.sub || '';
+  } else {
+    dom.goalTitle.textContent = info.ownGoal ? 'OWN GOAL!' : 'GOAL!';
+    const sub = info.ownGoal
+      ? `${info.teamName} · own goal by ${info.ownScorer || 'the defender'}`
+      : `${info.teamName} · ${info.scorer}${info.isUserScorer && info.scorer !== 'You' ? ' (You)' : ''}`;
+    let goalLine = `${sub} · ${info.home} – ${info.away}`;
+    if (info.team === 0 && !info.ownGoal) {
+      const gain = clubShop.addCoins(30 * eventMult());
+      if (gain) { goalLine += ` · +${gain} coins`; syncCoins(); }
+    }
+    dom.goalSub.textContent = goalLine;
+    dom.scoreHome.textContent = String(info.home);
+    dom.scoreAway.textContent = String(info.away);
   }
-  dom.goalSub.textContent = goalLine;
   dom.goalBanner.classList.remove('show');
   void dom.goalBanner.offsetWidth;
   dom.goalBanner.classList.add('show');
   clearTimeout(goalTimer);
   goalTimer = setTimeout(() => dom.goalBanner.classList.remove('show'), 2600);
-  dom.scoreHome.textContent = String(info.home);
-  dom.scoreAway.textContent = String(info.away);
   dom.hud.classList.remove('goal-flash');
   void dom.hud.offsetWidth;
   dom.hud.classList.add('goal-flash');
@@ -569,6 +612,10 @@ function handleGoal(info) {
   dom.btnSprint?.classList.remove('pressed');
   if (game) game.input.sprintHeld = false;
   kickPointerId = null;
+  if (info.challenge) {
+    syncCoins();
+    if (!dom.shop.classList.contains('hidden')) renderShop();
+  }
 }
 
 function showPhaseBanner(text, ms = 800) {
@@ -595,11 +642,26 @@ function handleEnd(info) {
   dom.btnSprint?.classList.remove('pressed', 'sprinting', 'exhausted');
   dom.end.classList.remove('win', 'lose', 'draw');
   dom.end.classList.add(info.result);
-  dom.endEyebrow.textContent = clubShop.event === 'winter' ? 'FULL TIME · 11V11 WINTER CUP' : 'FULL TIME · 11V11 NIGHT LEAGUE';
+  dom.btnAgain.textContent = 'PLAY AGAIN';
+  if (info.challenge) {
+    dom.endEyebrow.textContent = info.eyebrow || 'STRIKER ARC';
+    dom.endTitle.textContent = info.title || 'FULL TIME';
+    dom.endScore.innerHTML = info.scoreHtml || '';
+    dom.endSub.textContent = info.sub || '';
+    syncCoins();
+    if (!dom.shop.classList.contains('hidden')) renderShop();
+    syncHud();
+    return;
+  }
+  const endMode = (game && game.modeId) || 'match';
+  const endWinter = endMode === 'match' && clubShop.event === 'winter';
+  dom.endEyebrow.textContent = endMode === 'street'
+    ? 'FULL TIME · 5V5 STREET 5S'
+    : endWinter ? 'FULL TIME · 11V11 WINTER CUP' : 'FULL TIME · 11V11 NIGHT LEAGUE';
   dom.endTitle.textContent = info.result === 'win' ? 'YOU WIN!' : info.result === 'lose' ? 'YOU LOSE' : 'DRAW';
   dom.endScore.innerHTML = `<span class="h">FLARE</span><b>${info.home}</b><i>:</i><b>${info.away}</b><span class="a">RIVALS</span>`;
   const endBase = info.result === 'win'
-    ? (clubShop.event === 'winter' ? 'Winter Cup champions! The crowd is on its feet.' : 'The night belongs to Flare FC. The crowd is on its feet.')
+    ? (endWinter ? 'Winter Cup champions! The crowd is on its feet.' : endMode === 'street' ? 'Street 5s is yours. The crowd is on its feet.' : 'The night belongs to Flare FC. The crowd is on its feet.')
     : info.result === 'lose'
       ? 'Rivals took this one. Regroup and go again.'
       : 'An even match under the lights. One more?';
@@ -625,6 +687,24 @@ function setPaused(value) {
     lastFrame = performance.now() / 1000;
     simAcc = 0;
   }
+}
+
+function hubStartGame(modeId = 'match', opts = {}) {
+  if (!game) return;
+  const mode = modeId || 'match';
+  if (mode === 'match') {
+    if (opts.event) clubShop.setEvent(opts.event);
+    applyLoadout();
+  } else {
+    // Street 5s and Striker Arc challenges wear the equipped kits without snow.
+    const lo = clubShop.getLoadout(true);
+    game.setLoadout({ ...lo, winter: false });
+    applyWeather(false);
+  }
+  game.setGameMode(mode, { cup: !!opts.cup });
+  startMatch();
+  syncEventUI();
+  syncHud();
 }
 
 function startMatch() {
@@ -663,7 +743,7 @@ function releaseControls() {
 
 // ------------------------------------------------------------------ events / UI bindings
 function bindUI() {
-  dom.btnPlay.addEventListener('click', startMatch);
+  dom.btnPlay?.addEventListener('click', startMatch);
   dom.btnPause.addEventListener('click', () => setPaused(true));
   dom.btnResume.addEventListener('click', () => setPaused(false));
   dom.btnRestart.addEventListener('click', () => { paused = false; startMatch(); });
@@ -673,7 +753,7 @@ function bindUI() {
   $$('.quality-btn[data-setting]').forEach((b) => {
     b.addEventListener('click', () => applyQuality(b.dataset.setting));
   });
-  dom.btnShop.addEventListener('click', openShop);
+  dom.btnShop?.addEventListener('click', openShop);
   dom.btnShopClose.addEventListener('click', closeShop);
   dom.btnSettings.addEventListener('click', openSettings);
   dom.btnSettingsPause.addEventListener('click', openSettings);
@@ -818,7 +898,9 @@ function bindInput() {
     if (!inPlay) {
       // let Enter start the match from the menu / end screen
       if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
-        if (!dom.menu.classList.contains('hidden') || !dom.end.classList.contains('hidden')) {
+        if (!dom.menu.classList.contains('hidden')) {
+          if (window.__flareHub?.pressPrimary?.()) e.preventDefault();
+        } else if (!dom.end.classList.contains('hidden')) {
           e.preventDefault(); startMatch();
         }
       }
@@ -941,7 +1023,7 @@ function handlePadUi(pad, edges) {
     return;
   }
   if (game && game.phase === 'menu') {
-    if (edges.a || edges.start) dom.btnPlay.click();
+    if (edges.a || edges.start) window.__flareHub?.pressPrimary?.();
     return;
   }
   if (edges.start && game) {

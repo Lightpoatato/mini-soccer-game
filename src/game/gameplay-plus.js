@@ -37,7 +37,7 @@ const baseApplyKick = Game.prototype._applyKickContact;
 Game.prototype._applyKickContact = function (p, hit, isHeader) {
   const res = baseApplyKick.call(this, p, hit, isHeader);
   const isPass = !isHeader && p.kickKind === 'pass';
-  if (isPass && p.kickPassTo) {
+  if ((!this.modeId || this.modeId === 'match') && isPass && p.kickPassTo) {
     const list = p.team === 0 ? this.home : this.away;
     const target = list.find((q) => q.name === p.kickPassTo);
     if (target && isOffside(this, p.team, target)) {
@@ -50,6 +50,7 @@ Game.prototype._applyKickContact = function (p, hit, isHeader) {
 };
 
 function stepOffside(game, dt) {
+  if (game.modeId && game.modeId !== 'match') { game._offside = null; return; }
   const o = game._offside;
   if (!o) return;
   if (game.phase !== 'play' || game.setPiece) { game._offside = null; return; }

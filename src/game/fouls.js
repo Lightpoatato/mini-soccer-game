@@ -69,7 +69,7 @@ Game.prototype._createPlayers = function (...args) {
 };
 
 Game.prototype._awardFreeKick = function (team, x, z, label = 'FREE KICK') {
-  if (this.phase !== 'play') return false;
+  if (this.phase !== 'play' || this._challenge) return false;
   const spotX = clamp(x, -FIELD.HALF_X + 2.0, FIELD.HALF_X - 2.0);
   const spotZ = clamp(z, -FIELD.HALF_Z + 2.0, FIELD.HALF_Z - 2.0);
   const list = team === 0 ? this.home : this.away;
@@ -185,13 +185,13 @@ function handleFoul(game, slider, victim) {
 const baseSlideSweeps = Game.prototype._handleSlideSweeps;
 Game.prototype._handleSlideSweeps = function (...args) {
   const before = new Map();
-  if (this.phase === 'play' && !this.setPiece) {
+  if (this.phase === 'play' && !this.setPiece && !this._challenge) {
     for (const p of this.all) {
       if (p.state === 'slide') before.set(p, new Set(p.slideHitOpponents || []));
     }
   }
   const res = baseSlideSweeps.apply(this, args);
-  if (before.size && this.phase === 'play' && !this.setPiece) {
+  if (before.size && this.phase === 'play' && !this.setPiece && !this._challenge) {
     for (const [p, oldSet] of before) {
       if (p.sentOff || p.slideHitBall) continue;
       for (const o of p.slideHitOpponents || []) {

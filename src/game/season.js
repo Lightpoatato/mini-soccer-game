@@ -25,11 +25,17 @@ try {
     cup.champion = !!saved.champion;
   }
 } catch (err) { /* storage blocked */ }
-function saveCup() { try { localStorage.setItem(CUP_KEY, JSON.stringify(cup)); } catch (err) { /* ignore */ } }
+function saveCup() {
+  try { localStorage.setItem(CUP_KEY, JSON.stringify(cup)); } catch (err) { /* ignore */ }
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new Event('flare-cup-change')); } catch (err) { /* ignore */ }
+  }
+}
 function resetCup() { cup = freshCup(); saveCup(); }
 
 function ensureCupUI() {
   if (typeof document === 'undefined' || document.getElementById('cup-card')) return;
+  if (document.getElementById('hub-root')) return;
   const actions = document.querySelector('#menu .menu-actions');
   if (!actions) return;
   const card = document.createElement('div');
@@ -62,8 +68,6 @@ function syncCupUI() {
       return `<i class="${cls}">${r || (i + 1)}</i>`;
     }).join('') + (cup.trophies ? `<span class="cup-trophies">🏆 ×${cup.trophies}</span>` : '');
   }
-  const again = document.getElementById('btn-again');
-  if (again) again.textContent = cup.done ? 'PLAY AGAIN' : 'NEXT CUP MATCH';
 }
 
 // ---------------------------------------------------------------- stamina + bench
@@ -145,6 +149,7 @@ function resetSubs(game) {
 }
 
 Game.prototype.makeSub = function (team, outPlayer = null, auto = false) {
+  if (this.modeId && this.modeId !== 'match') return { ok: false, reason: 'mode' };
   if (this.phase !== 'play' && this.phase !== 'kickoff' && this.phase !== 'paused') return { ok: false, reason: 'phase' };
   if (this.elapsed < HALF_TIME) return { ok: false, reason: 'second half' };
   if ((this.subsUsed[team] || 0) >= MAX_SUBS) return { ok: false, reason: 'limit' };
@@ -239,6 +244,13 @@ function syncPauseUI() {
   if (!g) return;
   const left = MAX_SUBS - (g.subsUsed?.[0] || 0);
   const secondHalf = g.elapsed >= HALF_TIME;
+  const mode = g.modeId || 'match';
+  if (mode !== 'match') {
+    btn.textContent = mode === 'street' ? 'NO SUBS · 5V5' : 'NO SUBS · CHALLENGE';
+    btn.disabled = true;
+    btn.classList.add('is-disabled');
+    return;
+  }
   btn.textContent = !secondHalf ? 'SUBS · 2ND HALF' : left > 0 ? `SUBSTITUTE · ${left} LEFT` : 'NO SUBS LEFT';
   btn.disabled = !secondHalf || left <= 0;
   btn.classList.toggle('is-disabled', btn.disabled);
@@ -271,8 +283,8 @@ Game.prototype.step = function (dt) {
       if (st === 'run' && p.speed > 5.8) p.stamina = Math.max(0, (p.stamina ?? 1) - dt / AI_DRAIN);
       else p.stamina = Math.min(1, (p.stamina ?? 1) + dt / AI_REFILL);
     }
-    // AI substitutions in the second half
-    while (this._aiSubTimes.length && this.elapsed >= this._aiSubTimes[0]) {
+    // AI substitutions in the second half (11v11 League matches only)
+    while ((!this.modeId || this.modeId === 'match') && this._aiSubTimes.length && this.elapsed >= this._aiSubTimes[0]) {
       this._aiSubTimes.shift();
       if ((this.subsUsed[1] || 0) < MAX_SUBS) this.makeSub(1, null, true);
     }
@@ -287,7 +299,7 @@ Game.prototype.step = function (dt) {
 
 // ---------------------------------------------------------------- match flow + cup
 function countCup(game) {
-  if (game._cupCounted) return;
+  if (game._cupCounted || !game._cupMatch) return;
   game._cupCounted = true;
   if (cup.done) return;
   const home = game.scores[0], away = game.scores[1];
@@ -328,7 +340,7 @@ Game.prototype.finishMatch = function (...args) {
 
 const baseStartMatch = Game.prototype.startMatch;
 Game.prototype.startMatch = function (...args) {
-  if (cup.done) { resetCup(); syncCupUI(); }
+  if (this._cupMatch && cup.done) { resetCup(); syncCupUI(); }
   resetSubs(this);
   this._cupCounted = false;
   ensureCupUI(); syncCupUI();

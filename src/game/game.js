@@ -552,8 +552,8 @@ export class Game {
       user.kickPower = clamp(0.62 + user.stateTime * 1.35, 0.62, 1.0);
     }
 
-    // ---- AI decisions
-    updateAI(this, dt);
+    // ---- AI decisions (challenge modes keep team mates parked)
+    if (!this._challenge || this._challenge.mode === 'dribble') updateAI(this, dt);
 
     // ---- integrate players
     for (const p of all) p.update(dt);
@@ -1019,6 +1019,7 @@ export class Game {
       team, teamName: TEAMS[team].name, scorer: scorer.name, isUserScorer: scorer.isUser, ownGoal,
       ownScorer: ownGoal && this.ball.lastKicker ? this.ball.lastKicker.name : null,
       home: this.scores[0], away: this.scores[1],
+      ...(this.goalExtra ? this.goalExtra(team, scorer) : null),
     });
   }
 

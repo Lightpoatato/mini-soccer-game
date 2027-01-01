@@ -18,6 +18,8 @@ import './season.js';
 import './stats.js';
 import './market.js';
 import './striker-plus.js';
+import './team-editor.js';
+import './modes.js';
 
 function gkKit(teamKit, numberColor) {
   return {

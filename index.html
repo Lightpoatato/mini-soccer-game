@@ -30,6 +30,16 @@
       </button>
     </div>
 
+    <div id="challenge-hud" class="challenge-hud hidden" aria-label="Challenge score">
+      <span id="ch-title" class="ch-title">CHALLENGE</span>
+      <div class="ch-cells">
+        <div class="ch-cell" id="ch-c0"><small id="ch-l0"></small><b id="ch-v0"></b></div>
+        <div class="ch-cell" id="ch-c1"><small id="ch-l1"></small><b id="ch-v1"></b></div>
+        <div class="ch-cell" id="ch-c2"><small id="ch-l2"></small><b id="ch-v2"></b></div>
+      </div>
+      <span id="ch-note" class="ch-note"></span>
+    </div>
+
     <div id="goal-banner" class="goal-banner" aria-live="polite">
       <div id="goal-title" class="goal-title">GOAL!</div>
       <div class="goal-sub-wrap"><span id="goal-sub" class="goal-sub"></span></div>
@@ -71,18 +81,18 @@
 
   <!-- ============================== MENU ============================== -->
   <div id="menu" class="overlay menu-overlay">
-    <div class="menu-inner">
-      <div class="menu-copy">
-        <div class="eyebrow"><span class="pulse-dot"></span> <span id="menu-eyebrow">WINTER CUP · 11V11 FOOTBALL</span></div>
-        <h1 class="logo"><span>FLARE</span><em>FC</em></h1>
-        <p class="tagline" id="menu-tagline">Winter Cup football. <b>Full-size 11-a-side.</b><br />A snow-covered pitch, falling snow, frost kits and double coins.</p>
-        <div class="menu-actions">
-          <button id="btn-play" class="btn btn-primary"><span class="btn-icon">▶</span> PLAY MATCH</button>
-          <button id="btn-shop" class="btn btn-ghost shop-open"><span id="coin-count" class="coin-chip">400</span> SHOP</button>
-          <button id="btn-settings" class="btn btn-ghost settings-open"><span class="btn-icon">⚙</span> SETTINGS</button>
-          <div class="match-facts"><span>2:00 match</span><span>11 v 11</span><span id="fact-event">Winter Cup</span><span>You vs AI</span></div>
+    <div class="menu-inner hub-inner">
+      <div class="hub-top">
+        <div class="hub-brand">
+          <h1 class="logo hub-logo"><span>FLARE</span><em>FC</em></h1>
+          <div class="eyebrow"><span class="pulse-dot"></span> <span id="menu-eyebrow">GAME MODES</span></div>
+        </div>
+        <div class="hub-top-actions">
+          <span id="coin-count" class="coin-chip">400</span>
+          <button id="btn-settings" class="btn btn-ghost settings-open" type="button"><span class="btn-icon">⚙</span> SETTINGS</button>
         </div>
       </div>
+      <div id="hub-root"></div>
     </div>
   </div>
 

@@ -102,8 +102,8 @@ export class Shop {
 
   // Kits for the next match. The Winter Cup dresses both teams in their winter
   // skins and the snowball; Night League uses the loadout chosen in the shop.
-  getLoadout() {
-    const winter = this.data.event === 'winter';
+  getLoadout(forceClassic = false) {
+    const winter = !forceClassic && this.data.event === 'winter';
     if (winter) {
       const homeKit = skinById(HOME_SKINS, 'frostbite');
       const awayKit = skinById(AWAY_SKINS, 'glacier');

@@ -47,6 +47,7 @@ function bonusChips(bonus) {
 // ---------------------------------------------------------------- menu pieces
 function ensureMenuUI() {
   if (typeof document === 'undefined') return;
+  if (document.getElementById('hub-root')) return;
   const actions = document.querySelector('#menu .menu-actions');
   if (!actions) return;
 
@@ -413,8 +414,10 @@ function bootUI() {
   const obs = new MutationObserver(patchTutorial);
   obs.observe(document.body, { subtree: true, childList: true, characterData: true });
   setInterval(() => {
-    if (!document.getElementById('btn-market')) ensureMenuUI();
-    if (document.getElementById('btn-market') && !document.getElementById('striker-card')) ensureMenuUI();
+    if (!document.getElementById('hub-root')) {
+      if (!document.getElementById('btn-market')) ensureMenuUI();
+      if (document.getElementById('btn-market') && !document.getElementById('striker-card')) ensureMenuUI();
+    }
     if (document.getElementById('striker-card')) syncStrikerCard();
     if (ui.ready && !ui.root.classList.contains('hidden')) syncWallet();
   }, 900);
