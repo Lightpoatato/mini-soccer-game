@@ -1,0 +1,124 @@
+/* Extra styles for the shooting power bar, aim indicator, tutorial, foul cards, substitutions and Flare Cup. */
+/* ============================================================ controls-plus: power bar, aim, tutorial, prefs */
+.act-btn.kick .act-key { font-size: 17px; letter-spacing: 0.01em; }
+.act-btn.kick.charging .charge-ring { opacity: 1; background: conic-gradient(#fff2bf var(--shot-deg, 0deg), rgba(255, 255, 255, 0.16) 0deg); }
+.act-btn.kick.charging { box-shadow: 0 14px 36px rgba(255, 160, 60, 0.6), 0 0 0 5px rgba(255, 213, 120, 0.2), inset 0 2px 0 rgba(255, 255, 255, 0.5); }
+
+.shot-power {
+  position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; width: 104px; padding: 5px 7px 7px;
+  background: rgba(4, 10, 20, 0.82); border: 1px solid rgba(160, 220, 255, 0.32); border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  text-align: center; will-change: transform;
+}
+.shot-power .sp-label { display: block; font-size: 8px; font-weight: 900; letter-spacing: 0.16em; color: #bfe9ff; margin-bottom: 4px; }
+.shot-power .sp-track { position: relative; height: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.shot-power .sp-track i {
+  display: block; height: 100%; width: calc(var(--fill, 0) * 100%); border-radius: 99px;
+  background: linear-gradient(90deg, #3dffe7 0%, #ffe36a 55%, #ff8a45 80%, #ff4d63 100%);
+  box-shadow: 0 0 10px rgba(255, 210, 120, 0.45); transition: width 0.04s linear;
+}
+.shot-power.mid { border-color: rgba(255, 220, 120, 0.65); }
+.shot-power.full { border-color: #ffcf6a; animation: powerFull 0.42s ease-in-out infinite alternate; }
+.shot-power.full .sp-label { color: #ffd27a; }
+@keyframes powerFull { from { box-shadow: 0 0 0 0 rgba(255, 190, 80, 0.25), 0 8px 22px rgba(0, 0, 0, 0.45); } to { box-shadow: 0 0 0 5px rgba(255, 190, 80, 0.32), 0 8px 22px rgba(0, 0, 0, 0.45); } }
+
+.ball-indicator {
+  position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 5px 8px; border-radius: 999px; color: #ffdf9a; background: rgba(5, 12, 24, 0.76);
+  border: 1px solid rgba(255, 210, 120, 0.5); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); will-change: transform;
+}
+.ball-indicator .bi-arrow { display: block; font-size: 17px; line-height: 1; color: #ffd27a; }
+.ball-indicator .bi-text { font-size: 7px; font-weight: 900; letter-spacing: 0.14em; color: #ffe9bf; min-height: 8px; }
+.ball-indicator .bi-text:empty { display: none; }
+
+/* tutorial */
+#tutorial { z-index: 45; }
+.tutorial-modal { width: min(92vw, 440px); }
+.tut-icon { font-size: 44px; line-height: 1; margin-top: 6px; }
+.tutorial-modal h2 { margin: 6px 0 8px; font-size: clamp(30px, 6vw, 42px); }
+.tut-text { margin: 0 auto; max-width: 350px; font-size: 14px; line-height: 1.55; color: #c8d8ec; }
+.tut-dots { display: flex; justify-content: center; gap: 6px; margin-top: 14px; }
+.tut-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
+.tut-dots i.on { background: #3dffe7; box-shadow: 0 0 8px rgba(61, 255, 231, 0.6); }
+
+/* extra settings */
+.plus-settings .plus-row { margin-bottom: 2px; }
+.plus-settings .plus-gap { margin-top: 12px; }
+.plus-toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.plus-toggle { flex: 1 1 30%; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.08); font-size: 11px; padding: 8px 6px; }
+.plus-row-end { margin-top: 10px; }
+.plus-tut-btn { width: 100%; padding: 10px 14px; font-size: 11.5px; border-radius: 12px; }
+
+/* left-handed controls + big buttons */
+body.lefty .stick-zone { left: auto; right: 0; }
+body.lefty .joystick { left: auto; right: calc(86px + var(--safe-r)); }
+body.lefty .action-pad { right: auto; left: calc(16px + var(--safe-l)); transform-origin: left bottom; }
+body.big-buttons .action-pad { transform: scale(1.12); }
+@media (orientation: landscape) and (max-height: 560px) {
+  body.lefty .joystick { left: auto; right: calc(78px + var(--safe-r)); }
+  body.lefty .action-pad { left: calc(14px + var(--safe-l)); right: auto; }
+  body.big-buttons .action-pad { transform: scale(1.0); }
+}
+@media (max-height: 440px) {
+  body.big-buttons .action-pad { transform: scale(0.96); }
+}
+
+/* ============================================================ fouls, cards, subs */
+.ref-toast {
+  position: fixed; left: 50%; top: 19%; z-index: 16; pointer-events: none; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border-radius: 14px;
+  background: rgba(5, 11, 22, 0.9); border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5); color: #fff; opacity: 0; transition: opacity 0.16s;
+}
+.ref-toast.show { opacity: 1; }
+.ref-toast.hidden { display: none !important; }
+.ref-toast span { display: flex; flex-direction: column; gap: 2px; }
+.ref-toast b { font-size: 12px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; }
+.ref-toast small { font-size: 9px; font-weight: 800; letter-spacing: 0.12em; color: #9fb8d6; text-transform: uppercase; }
+.ref-card { display: block; width: 17px; height: 23px; border-radius: 3px; background: #f5c542; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); transform: skewX(-4deg); }
+.ref-card.red { background: #f04658; }
+.ref-card.none { background: transparent; border: 1px dashed rgba(255, 255, 255, 0.35); box-shadow: none; }
+.ref-toast.red { border-color: rgba(255, 100, 115, 0.6); }
+.ref-toast.yellow { border-color: rgba(255, 210, 110, 0.55); }
+
+.sub-toast {
+  position: fixed; left: 50%; bottom: 16%; z-index: 15; pointer-events: none; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #d9fff8; background: rgba(5, 13, 26, 0.88); border: 1px solid rgba(61, 255, 231, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); white-space: nowrap;
+}
+#btn-subs.is-disabled, #btn-subs:disabled { opacity: 0.45; cursor: default; }
+#pause .pause-note { min-height: 16px; margin: 2px 0 0; text-align: center; font-size: 11px; color: #ffd27a; }
+
+/* ============================================================ Flare Cup card on the menu */
+.cup-card {
+  flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px;
+  padding: 10px 12px; border-radius: 14px; background: rgba(7, 16, 31, 0.62); border: 1px solid rgba(150, 200, 255, 0.18);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: 470px;
+}
+.cup-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.cup-title { font-size: 10.5px; font-weight: 900; letter-spacing: 0.14em; color: #ffd27a; }
+.cup-status { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: #cfe4fb; }
+.cup-dots { display: flex; align-items: center; gap: 6px; }
+.cup-dots i {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  font-style: normal; font-size: 10px; font-weight: 900; color: #9fb8d6; background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.cup-dots i.win { color: #06231c; background: linear-gradient(120deg, #3dffe7, #10b8a8); border-color: transparent; }
+.cup-dots i.draw { color: #2a1a00; background: linear-gradient(120deg, #ffe08a, #ffb14d); border-color: transparent; }
+.cup-dots i.lose { color: #fff; background: rgba(255, 90, 112, 0.55); border-color: rgba(255, 140, 155, 0.5); }
+.cup-trophies { font-size: 10px; font-weight: 900; color: #ffd27a; margin-left: 4px; letter-spacing: 0.04em; }
+.cup-reset {
+  grid-column: 2; grid-row: 1 / 3; appearance: none; cursor: pointer; border-radius: 9px; padding: 7px 10px;
+  font-size: 8.5px; font-weight: 900; letter-spacing: 0.1em; color: #cfe0f5; background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.cup-reset:hover { background: rgba(255, 255, 255, 0.13); }
+@media (orientation: landscape) and (max-height: 560px) {
+  .cup-card { padding: 7px 10px; max-width: none; }
+  .cup-dots i { width: 19px; height: 19px; font-size: 9px; }
+  .tut-icon { font-size: 34px; }
+  .tut-text { font-size: 12.5px; }
+  #tutorial .modal { padding: 14px 20px; }
+}
