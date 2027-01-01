@@ -20,26 +20,29 @@ export const RARITIES = {
 };
 
 // id, name, rarity, direct price in coins and the four stats (1-99).
+// Prices are tuned so a new player in the Winter Cup (double coins) earns about
+// 250-320 coins a match: bronze after 1 match, silver in 2-3, a Gold pack in
+// about 4 matches and a Legend player in about 9 matches.
 export const PLAYERS = [
   { id: 'you', name: 'You', title: 'Academy Rookie', rarity: 'starter', price: 0, stats: { sho: 60, pac: 65, pas: 60, tac: 55 } },
-  // Bronze
-  { id: 'rory', name: 'Rory Flint', title: 'Street Striker', rarity: 'bronze', price: 250, stats: { sho: 66, pac: 64, pas: 58, tac: 48 } },
-  { id: 'tariq', name: 'Tariq Bell', title: 'Wing Racer', rarity: 'bronze', price: 250, stats: { sho: 58, pac: 74, pas: 60, tac: 54 } },
-  { id: 'gus', name: 'Gus Palmer', title: 'Pass Master', rarity: 'bronze', price: 250, stats: { sho: 62, pac: 60, pas: 68, tac: 50 } },
-  { id: 'kenji', name: 'Kenji Sato', title: 'Pocket Rocket', rarity: 'bronze', price: 250, stats: { sho: 64, pac: 62, pas: 62, tac: 46 } },
-  // Silver
-  { id: 'elias', name: 'Elias Ward', title: 'Box Poacher', rarity: 'silver', price: 650, stats: { sho: 74, pac: 72, pas: 70, tac: 58 } },
-  { id: 'noah', name: 'Noah Vance', title: 'Long Shot Ace', rarity: 'silver', price: 650, stats: { sho: 78, pac: 70, pas: 74, tac: 56 } },
-  { id: 'leo', name: 'Leo Sable', title: 'Speed Merchant', rarity: 'silver', price: 650, stats: { sho: 74, pac: 80, pas: 68, tac: 62 } },
-  { id: 'rico', name: 'Rico Alvarez', title: 'Clinical Finisher', rarity: 'silver', price: 650, stats: { sho: 80, pac: 68, pas: 66, tac: 60 } },
-  // Gold
-  { id: 'jude', name: 'Jude Hart', title: 'Complete Forward', rarity: 'gold', price: 1300, stats: { sho: 86, pac: 84, pas: 80, tac: 70 } },
-  { id: 'sora', name: 'Sora Kito', title: 'Golden Boot', rarity: 'gold', price: 1300, stats: { sho: 88, pac: 80, pas: 84, tac: 64 } },
-  { id: 'mikael', name: 'Mikael Storm', title: 'Power Striker', rarity: 'gold', price: 1300, stats: { sho: 90, pac: 82, pas: 76, tac: 74 } },
-  { id: 'andre', name: 'Andre Vale', title: 'Two-Way Star', rarity: 'gold', price: 1300, stats: { sho: 84, pac: 88, pas: 82, tac: 78 } },
-  // Legend
-  { id: 'nova', name: 'Nova Reyes', title: 'Flare Legend', rarity: 'legend', price: 2300, stats: { sho: 96, pac: 92, pas: 90, tac: 80 } },
-  { id: 'axel', name: 'Axel Kross', title: 'Night League King', rarity: 'legend', price: 2300, stats: { sho: 95, pac: 94, pas: 88, tac: 84 } },
+  // Bronze 300
+  { id: 'rory', name: 'Rory Flint', title: 'Street Striker', rarity: 'bronze', price: 300, stats: { sho: 66, pac: 64, pas: 58, tac: 48 } },
+  { id: 'tariq', name: 'Tariq Bell', title: 'Wing Racer', rarity: 'bronze', price: 300, stats: { sho: 58, pac: 74, pas: 60, tac: 54 } },
+  { id: 'gus', name: 'Gus Palmer', title: 'Pass Master', rarity: 'bronze', price: 300, stats: { sho: 62, pac: 60, pas: 68, tac: 50 } },
+  { id: 'kenji', name: 'Kenji Sato', title: 'Pocket Rocket', rarity: 'bronze', price: 300, stats: { sho: 64, pac: 62, pas: 62, tac: 46 } },
+  // Silver 750
+  { id: 'elias', name: 'Elias Ward', title: 'Box Poacher', rarity: 'silver', price: 750, stats: { sho: 74, pac: 72, pas: 70, tac: 58 } },
+  { id: 'noah', name: 'Noah Vance', title: 'Long Shot Ace', rarity: 'silver', price: 750, stats: { sho: 78, pac: 70, pas: 74, tac: 56 } },
+  { id: 'leo', name: 'Leo Sable', title: 'Speed Merchant', rarity: 'silver', price: 750, stats: { sho: 74, pac: 80, pas: 68, tac: 62 } },
+  { id: 'rico', name: 'Rico Alvarez', title: 'Clinical Finisher', rarity: 'silver', price: 750, stats: { sho: 80, pac: 68, pas: 66, tac: 60 } },
+  // Gold 1400
+  { id: 'jude', name: 'Jude Hart', title: 'Complete Forward', rarity: 'gold', price: 1400, stats: { sho: 86, pac: 84, pas: 80, tac: 70 } },
+  { id: 'sora', name: 'Sora Kito', title: 'Golden Boot', rarity: 'gold', price: 1400, stats: { sho: 88, pac: 80, pas: 84, tac: 64 } },
+  { id: 'mikael', name: 'Mikael Storm', title: 'Power Striker', rarity: 'gold', price: 1400, stats: { sho: 90, pac: 82, pas: 76, tac: 74 } },
+  { id: 'andre', name: 'Andre Vale', title: 'Two-Way Star', rarity: 'gold', price: 1400, stats: { sho: 84, pac: 88, pas: 82, tac: 78 } },
+  // Legend 2800
+  { id: 'nova', name: 'Nova Reyes', title: 'Flare Legend', rarity: 'legend', price: 2800, stats: { sho: 96, pac: 92, pas: 90, tac: 80 } },
+  { id: 'axel', name: 'Axel Kross', title: 'Night League King', rarity: 'legend', price: 2800, stats: { sho: 95, pac: 94, pas: 88, tac: 84 } },
 ];
 
 export const CLEATS = [
@@ -52,14 +55,14 @@ export const CLEATS = [
 ];
 
 export const PACKS = [
-  { id: 'bronze', name: 'Bronze Pack', price: 250, blurb: 'One player. Mostly bronze, a small chance of silver or gold.', odds: { bronze: 0.74, silver: 0.23, gold: 0.03, legend: 0 } },
-  { id: 'silver', name: 'Silver Pack', price: 650, blurb: 'One player. Good odds for silver, with a shot at gold and legend.', odds: { bronze: 0.30, silver: 0.53, gold: 0.16, legend: 0.01 } },
-  { id: 'gold', name: 'Gold Pack', price: 1500, blurb: 'One player. Mostly gold, with a real chance of a legend.', odds: { bronze: 0.04, silver: 0.32, gold: 0.52, legend: 0.12 } },
+  { id: 'bronze', name: 'Bronze Pack', price: 250, blurb: 'One player. Mostly bronze, a small chance of silver or gold.', odds: { bronze: 0.80, silver: 0.18, gold: 0.02, legend: 0 } },
+  { id: 'silver', name: 'Silver Pack', price: 700, blurb: 'One player. Good odds for silver, with a shot at gold and legend.', odds: { bronze: 0.25, silver: 0.55, gold: 0.19, legend: 0.01 } },
+  { id: 'gold', name: 'Gold Pack', price: 1200, blurb: 'One player. Mostly gold, with a real chance of a legend.', odds: { bronze: 0, silver: 0.30, gold: 0.58, legend: 0.12 } },
 ];
 
 export const POINT_BUNDLES = [
-  { id: 'p1', qty: 1, price: 150 },
-  { id: 'p5', qty: 5, price: 650 },
+  { id: 'p1', qty: 1, price: 100 },
+  { id: 'p5', qty: 5, price: 450 },
 ];
 
 function freshState() {
