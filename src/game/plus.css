@@ -41,6 +41,37 @@
 .tut-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
 .tut-dots i.on { background: #3dffe7; box-shadow: 0 0 8px rgba(61, 255, 231, 0.6); }
 
+/* key bindings + gamepad settings */
+.keybind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.keybind-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px;
+  border-radius: 10px; background: rgba(0, 0, 0, 0.24); border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.keybind-label { font-size: 9.5px; font-weight: 900; letter-spacing: 0.12em; color: #b9cde2; }
+.keybind-btn {
+  appearance: none; cursor: pointer; border-radius: 8px; padding: 6px 10px; min-width: 68px; text-align: center;
+  font-family: inherit; font-size: 10.5px; font-weight: 900; letter-spacing: 0.06em; color: #fff;
+  background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.keybind-btn:hover { background: rgba(255, 255, 255, 0.15); }
+.keybind-btn.capturing {
+  color: #06131c; background: linear-gradient(100deg, #7ff7ea, #3dffe7); border-color: transparent;
+  animation: keyPulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes keyPulse { from { filter: brightness(0.95); } to { filter: brightness(1.12); } }
+.keybind-block .panel-note { margin-top: 8px; }
+.pad-status { margin-left: 8px; font-size: 8.5px; font-weight: 900; letter-spacing: 0.12em; color: #8fa4be; }
+.pad-status.on { color: #8ff5b8; }
+.pad-list { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; margin: 0; padding: 0; }
+.pad-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; font-size: 10.5px; line-height: 1.3; color: #c8d8ec;
+}
+.pad-focus { outline: 2px solid #3dffe7 !important; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(61, 255, 231, 0.18); }
+@media (max-width: 560px) {
+  .keybind-grid { grid-template-columns: 1fr; }
+  .pad-list { grid-template-columns: 1fr; }
+}
+
 /* extra settings */
 .plus-settings .plus-row { margin-bottom: 2px; }
 .plus-settings .plus-gap { margin-top: 12px; }
