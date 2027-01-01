@@ -176,32 +176,31 @@ let ui = {};
 let selectedSlot = 0;
 let message = '';
 let syncing = false;
+let keyboardBound = false;
 
 const SLOT_ROWS = ROWS;
 
-function ensureUI() {
-  if (typeof document === 'undefined' || ui.ready) return;
-  const root = document.createElement('div');
+function mountUI(host) {
+  if (typeof document === 'undefined' || !host) return;
+  const root = document.createElement('section');
   root.id = 'team-editor';
-  root.className = 'overlay modal-overlay hidden';
+  root.className = 'team-modal team-editor-inline';
   root.innerHTML =
-    '<div class="modal team-modal">' +
-      '<div class="te-head"><div><div class="eyebrow">COMPETITIVE · STARTING XI</div><h2>TEAM EDITOR</h2></div>' +
-        '<div class="te-ovr"><small>TEAM OVR</small><b id="te-ovr">--</b></div></div>' +
-      '<p class="te-note">Pick a position, then choose one of your players. The goalkeeper is automatic. New players come from the Market.</p>' +
-      '<div class="te-body">' +
-        '<div class="te-pitch" id="te-pitch"></div>' +
-        '<div class="te-side">' +
-          '<div class="te-pick-head"><span id="te-slot-label">STRIKER</span><span id="te-slot-info"></span>' +
-            '<button id="te-clear" class="te-clear" type="button">CLEAR</button></div>' +
-          '<div class="te-players" id="te-players"></div>' +
-        '</div>' +
+    '<div class="te-head"><div><div class="eyebrow">CLUB · STARTING XI</div><h2>TEAM EDITOR</h2></div>' +
+      '<div class="te-ovr"><small>TEAM OVR</small><b id="te-ovr">--</b></div></div>' +
+    '<p class="te-note">Pick a position, then choose one of your players. The goalkeeper is automatic. New players come from the Market.</p>' +
+    '<div class="te-body">' +
+      '<div class="te-pitch" id="te-pitch"></div>' +
+      '<div class="te-side">' +
+        '<div class="te-pick-head"><span id="te-slot-label">STRIKER</span><span id="te-slot-info"></span>' +
+          '<button id="te-clear" class="te-clear" type="button">CLEAR</button></div>' +
+        '<div class="te-players" id="te-players"></div>' +
       '</div>' +
-      '<p class="te-msg" id="te-msg"></p>' +
-      '<div class="modal-actions row"><button id="te-close" class="btn btn-ghost" type="button">BACK</button>' +
-        '<button id="te-market" class="btn btn-ghost" type="button">OPEN MARKET</button></div>' +
-    '</div>';
-  document.body.appendChild(root);
+    '</div>' +
+    '<p class="te-msg" id="te-msg"></p>' +
+    '<div class="te-actions"><button id="te-close" class="btn btn-ghost" type="button">BACK</button>' +
+      '<button id="te-market" class="btn btn-ghost" type="button">OPEN MARKET</button></div>';
+  host.replaceChildren(root);
   ui = {
     ready: true, root,
     pitch: root.querySelector('#te-pitch'), players: root.querySelector('#te-players'),
@@ -210,11 +209,20 @@ function ensureUI() {
     msg: root.querySelector('#te-msg'),
   };
   root.addEventListener('click', onClick);
-  window.addEventListener('keydown', (e) => {
-    if (!ui.ready || ui.root.classList.contains('hidden')) return;
-    if (e.code === 'Escape') { e.preventDefault(); closeTeamEditor(); }
-    e.stopImmediatePropagation();
-  }, true);
+  if (!keyboardBound) {
+    keyboardBound = true;
+    window.addEventListener('keydown', (e) => {
+      const modalOpen = document.querySelector('.modal-overlay:not(.hidden)');
+      if (!ui.ready || !ui.root.isConnected || window.__flareHub?.screen !== 'team' || modalOpen) return;
+      if (e.code === 'Escape') { e.preventDefault(); closeTeamEditor(); }
+      e.stopImmediatePropagation();
+    }, true);
+  }
+}
+
+export function mountTeamEditor(host) {
+  mountUI(host);
+  renderEditor();
 }
 
 function slotName(i) {
@@ -296,34 +304,27 @@ function onClick(e) {
     return;
   }
   if (e.target.closest('#te-market')) {
-    closeTeamEditor();
     openMarket('players');
     return;
   }
-  if (e.target.closest('#te-close') || e.target === ui.root) {
+  if (e.target.closest('#te-close')) {
     closeTeamEditor();
   }
 }
 
 export function openTeamEditor() {
-  if (typeof document === 'undefined') return;
-  ensureUI();
   selectedSlot = 0;
   message = '';
-  renderEditor();
-  ui.root.classList.remove('hidden');
-  const first = ui.root.querySelector('.te-slot');
-  if (first) first.focus({ preventScroll: true });
+  window.__flareHub?.navigate('team');
 }
 
 export function closeTeamEditor() {
-  if (!ui.ready) return;
-  ui.root.classList.add('hidden');
+  if (!ui.ready || !ui.root.isConnected) return;
+  window.__flareHub?.back();
 }
 
 function bootUI() {
   if (typeof document === 'undefined') return;
-  ensureUI();
   window.addEventListener('flare-market-change', () => {
     if (!syncing && state.active && lineup[0] !== state.active) {
       syncing = true;
@@ -339,10 +340,10 @@ function bootUI() {
       applyLineup(window.__FLARE__?.game);
       notifyLineup();
     }
-    if (ui.ready && !ui.root.classList.contains('hidden')) renderEditor();
+    if (ui.ready && ui.root.isConnected) renderEditor();
   });
   window.addEventListener('flare-lineup-change', () => {
-    if (ui.ready && !ui.root.classList.contains('hidden')) renderEditor();
+    if (ui.ready && ui.root.isConnected) renderEditor();
   });
 }
 
@@ -353,7 +354,7 @@ if (typeof document !== 'undefined') {
 
 if (typeof window !== 'undefined') {
   window.__flareTeamEditor = {
-    open: openTeamEditor, close: closeTeamEditor, getLineup, assignSlot, clearSlot,
-    getTeamOverall, slotOfPlayer, applyLineup,
+    open: openTeamEditor, close: closeTeamEditor, mount: mountTeamEditor,
+    getLineup, assignSlot, clearSlot, getTeamOverall, slotOfPlayer, applyLineup,
   };
 }

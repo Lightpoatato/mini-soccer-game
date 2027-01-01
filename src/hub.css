@@ -3,7 +3,7 @@
    ============================================================ */
 .menu-inner.hub-inner {
   display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
-  gap: 10px; max-width: 1080px; min-height: 100dvh; min-height: 100dvh;
+  gap: 10px; width: 100%; max-width: none; min-height: 100dvh; min-height: 100dvh;
   padding: calc(16px + var(--safe-t)) calc(22px + var(--safe-r)) calc(18px + var(--safe-b)) calc(22px + var(--safe-l));
 }
 .hub-top { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
@@ -16,6 +16,23 @@
 .hub-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hub-top-actions .settings-open { padding: 9px 14px; font-size: 11px; border-radius: 11px; gap: 6px; }
 #hub-root { flex: 1 1 auto; min-height: 0; }
+.hub-layout { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(300px, 0.98fr); gap: clamp(14px, 2.2vw, 32px); align-items: stretch; min-height: 0; }
+.hub-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 3px 8px 0; scrollbar-width: thin; }
+.hub-screen { display: flex; flex-direction: column; gap: 8px; animation: hubIn 0.2s ease; }
+.hub-showcase { position: sticky; top: 0; align-self: start; height: min(68vh, 560px); min-height: 300px; overflow: hidden; border-radius: 22px; border: 1px solid rgba(150, 200, 255, 0.22); background: #081321; box-shadow: 0 22px 58px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255,255,255,.1); }
+.hub-showcase img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; opacity: .9; }
+.showcase-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3,8,18,.02) 20%, rgba(3,8,18,.16) 50%, rgba(3,8,18,.9) 100%), linear-gradient(90deg, rgba(3,8,18,.1), transparent 44%); }
+.showcase-caption { position: absolute; left: clamp(14px, 2vw, 28px); right: 14px; bottom: clamp(14px, 2vw, 28px); display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
+.showcase-live { display: inline-flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid rgba(61,255,231,.3); border-radius: 999px; color: #aef8ee; background: rgba(3,10,20,.62); font-size: 8px; font-weight: 900; letter-spacing: .16em; }
+.showcase-live i { width: 6px; height: 6px; border-radius: 50%; background: #3dffe7; box-shadow: 0 0 10px #3dffe7; }
+.showcase-caption b { font-family: var(--display); font-size: clamp(28px, 4vw, 56px); font-style: italic; line-height: .9; color: #fff; }
+.showcase-caption small { color: #d1deee; font-size: 10px; font-weight: 900; letter-spacing: .14em; }
+.hub-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 4px; border-bottom: 1px solid rgba(150,195,255,.14); }
+.hub-tab { appearance: none; cursor: pointer; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(150,195,255,.16); color: #a9bcd4; background: rgba(7,16,31,.58); font-family: inherit; font-size: 8px; font-weight: 900; line-height: 1.1; letter-spacing: .09em; white-space: nowrap; }
+.hub-tab:hover { border-color: rgba(61,255,231,.42); color: #fff; }
+.hub-tab.is-active { color: #061c1b; border-color: transparent; background: linear-gradient(100deg,#7ff7ea,#3dffe7); }
+.hub-tab-back { color: #ffd27a; margin-right: auto; }
+.hub-team-screen { min-height: 0; }
 .hub-screen { display: flex; flex-direction: column; gap: 8px; animation: hubIn 0.2s ease; }
 @keyframes hubIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .hub-heading { display: flex; flex-direction: column; gap: 3px; }
@@ -132,19 +149,88 @@
   .hub-grid-football { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hub-grid-arc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hub-grid-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-inner.hub-inner { padding-left: calc(14px + var(--safe-l)); padding-right: calc(14px + var(--safe-r)); }
+  .hub-layout { grid-template-columns: minmax(0, 1.1fr) minmax(220px, .9fr); gap: 12px; }
+  .hub-main { max-height: calc(100dvh - 94px); }
+  .hub-showcase { height: min(62vh, 460px); min-height: 250px; }
+  .hub-tab { padding: 6px 8px; font-size: 7px; }
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
+  .menu-inner.hub-inner { width: 100%; min-height: 100dvh; }
+  .menu-inner.hub-inner { gap: 8px; padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l)); }
+  .hub-top { gap: 7px; }
+  .logo.hub-logo { font-size: clamp(28px, 8vw, 40px); }
+  .hub-brand { gap: 7px; }
+  .hub-top-actions .settings-open { padding: 7px 9px; font-size: 9px; }
+  .hub-top-actions .coin-chip { padding: 5px 8px; font-size: 9px; }
+  .hub-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .hub-main { max-height: 58dvh; padding-right: 2px; }
+  .hub-showcase { position: relative; order: -1; height: clamp(150px, 23vh, 210px); min-height: 0; border-radius: 16px; }
+  .showcase-caption { left: 12px; bottom: 11px; gap: 3px; }
+  .showcase-caption b { font-size: 27px; }
+  .showcase-caption small { font-size: 8px; }
+  .hub-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .hub-tabs::-webkit-scrollbar { display: none; }
+  .hub-tab { flex: 0 0 auto; font-size: 7px; }
+  .hub-tab-back { margin-right: 0; }
   .hub-grid-football, .hub-grid-menu { grid-template-columns: 1fr; }
   .hub-grid-arc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hub-title { font-size: clamp(27px, 7vw, 38px); }
+  .hub-sub { font-size: 11px; }
+  .hub-card { padding: 9px 11px 8px; }
+  .hc-title { font-size: clamp(16px, 4vw, 21px); }
+  .hub-team-screen { overflow: visible; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .menu-inner.hub-inner { width: 100%; max-width: none; min-height: 100dvh; gap: 5px; padding: calc(6px + var(--safe-t)) calc(12px + var(--safe-r)) calc(7px + var(--safe-b)) calc(12px + var(--safe-l)); }
+  .hub-layout { grid-template-columns: minmax(0, 1.05fr) minmax(240px, .95fr); gap: 10px; }
+  .hub-main { max-height: calc(100dvh - 58px); gap: 5px; }
+  .hub-showcase { height: calc(100dvh - 70px); min-height: 220px; }
+  .logo.hub-logo { font-size: clamp(25px, 7.5vh, 36px); }
+  .hub-brand { gap: 6px; }
+  .hub-brand .eyebrow { font-size: 7px; }
+  .hub-top-actions .settings-open { padding: 5px 8px; font-size: 8px; }
+  .hub-top-actions .coin-chip { font-size: 8px; padding: 3px 6px; }
+  .hub-screen { gap: 5px; }
+  .hub-title { font-size: clamp(22px, 6vh, 32px); }
+  .hub-sub { font-size: 9px; line-height: 1.3; }
+  .hub-section-label { font-size: 7px; margin-top: 1px; }
+  .hub-grid { gap: 5px; }
+  .hub-grid-arc { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hub-grid-football { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hub-grid-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hub-card { padding: 6px 8px 5px; border-radius: 10px; gap: 2px; }
+  .hub-card::after { right: 7px; bottom: 4px; font-size: 13px; }
+  .hc-badge { font-size: 6px; padding: 2px 4px; }
+  .hc-title { font-size: clamp(12px, 3vh, 16px); margin-top: 1px; }
+  .hc-blurb { font-size: 7.5px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hc-meta { font-size: 6px; margin-top: 1px; }
+  .hub-tabs { gap: 4px; }
+  .hub-tab { padding: 5px 7px; font-size: 6.5px; }
+  .hub-subhead { gap: 6px; }
+  .hub-option { padding: 6px 8px; border-radius: 10px; gap: 6px; }
+  .hub-option h3 { font-size: 14px; }
+  .hub-option p { font-size: 7.5px; line-height: 1.2; }
+  .hub-option-tag { font-size: 6px; }
+  .hub-option .btn { padding: 7px 10px; font-size: 8px; border-radius: 8px; }
+  .hub-option-actions { flex-direction: row; flex-wrap: wrap; }
+  .hub-cup-line { margin-top: 2px; gap: 5px; }
+  .hub-cup-dots i { width: 15px; height: 15px; font-size: 7px; }
+  .hub-cup-status { font-size: 7px; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
   .menu-inner.hub-inner {
-    max-width: 1000px; gap: 6px;
+    max-width: none; gap: 6px;
     padding: calc(7px + var(--safe-t)) calc(14px + var(--safe-r)) calc(8px + var(--safe-b)) calc(14px + var(--safe-l));
   }
   .logo.hub-logo { font-size: clamp(26px, 8.5vh, 40px); }
   .hub-brand { gap: 8px; }
   .hub-brand .eyebrow { font-size: 8px; }
+  .hub-layout { grid-template-columns: minmax(0, 1.05fr) minmax(240px, .95fr); gap: 10px; }
+  .hub-main { max-height: calc(100dvh - 72px); }
+  .hub-showcase { height: calc(100dvh - 80px); min-height: 210px; }
+  .hub-tabs { gap: 4px; }
+  .hub-tab { padding: 5px 7px; font-size: 6.5px; }
   .hub-top-actions .settings-open { padding: 6px 10px; font-size: 9.5px; border-radius: 9px; }
   .hub-top-actions .coin-chip { font-size: 9px; padding: 3px 7px; }
   .hub-screen { gap: 5px; }

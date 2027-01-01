@@ -5,7 +5,11 @@ import { state, getProfile, effectiveStats, overallOf } from './game/stats.js';
 import { cup, resetCup } from './game/season.js';
 import { openMarket } from './game/market.js';
 import { ARC_MODES, getArcBest } from './game/modes.js';
-import { openTeamEditor, getTeamOverall } from './game/team-editor.js';
+import { mountTeamEditor, getTeamOverall } from './game/team-editor.js';
+import matchPreview from './assets/previews/live-phone-match.webp';
+import cupPreview from './assets/previews/local-merge-match-day.webp';
+import streetPreview from './assets/previews/local-landscape-game.webp';
+import challengePreview from './assets/previews/play-1.webp';
 
 let api = {};
 let root = null;
@@ -79,8 +83,7 @@ function renderMain() {
 function renderCompetitive() {
   const striker = activeStriker();
   return `<div class="hub-screen active" data-screen="competitive">
-    <div class="hub-subhead"><button type="button" class="hub-back" data-act="back">‹ BACK</button>
-      <div><div class="eyebrow">COMPETITIVE · 11V11</div><h2 class="hub-title">COMPETITIVE</h2></div></div>
+    <div class="hub-subhead"><div><div class="eyebrow">COMPETITIVE · 11V11</div><h2 class="hub-title">COMPETITIVE</h2></div></div>
     <p class="hub-sub">Your club for 11v11 football. Pick your players, change kits, sign new players and play. Striker: ${esc(striker.name)} · ${striker.ovr} OVR.</p>
     <div class="hub-grid hub-grid-menu">
       ${card({ go: 'play', badge: '11V11', title: 'PLAY', blurb: 'Night League, Winter Cup and the Flare Cup.', meta: 'DIFFERENT TYPES OF 11V11', primary: true })}
@@ -93,8 +96,7 @@ function renderCompetitive() {
 
 function renderPlay() {
   return `<div class="hub-screen active" data-screen="play">
-    <div class="hub-subhead"><button type="button" class="hub-back" data-act="back">‹ BACK</button>
-      <div><div class="eyebrow">COMPETITIVE · PLAY</div><h2 class="hub-title">11V11 PLAY</h2></div></div>
+    <div class="hub-subhead"><div><div class="eyebrow">COMPETITIVE · PLAY</div><h2 class="hub-title">11V11 PLAY</h2></div></div>
     <p class="hub-sub">Pick a type of 11v11 match.</p>
     <div class="hub-grid hub-grid-play">
       <div class="hub-option">
@@ -119,8 +121,7 @@ function renderPlay() {
 
 function renderCareer() {
   return `<div class="hub-screen active" data-screen="career">
-    <div class="hub-subhead"><button type="button" class="hub-back" data-act="back">‹ BACK</button>
-      <div><div class="eyebrow">CAREER · FLARE CUP</div><h2 class="hub-title">CAREER</h2></div></div>
+    <div class="hub-subhead"><div><div class="eyebrow">CAREER · FLARE CUP</div><h2 class="hub-title">CAREER</h2></div></div>
     <p class="hub-sub">Three 11v11 matches. Win = 3 points, draw = 1 point. 7 points wins the Flare Cup. Each cup win pays bonus coins and a trophy. Progress is saved on this device.</p>
     <div class="hub-grid hub-grid-play">
       <div class="hub-option hub-option-wide">
@@ -144,8 +145,7 @@ function renderCareer() {
 
 function renderStreet() {
   return `<div class="hub-screen active" data-screen="street">
-    <div class="hub-subhead"><button type="button" class="hub-back" data-act="back">‹ BACK</button>
-      <div><div class="eyebrow">GAME MODE · 5V5</div><h2 class="hub-title">STREET 5S</h2></div></div>
+    <div class="hub-subhead"><div><div class="eyebrow">GAME MODE · 5V5</div><h2 class="hub-title">STREET 5S</h2></div></div>
     <p class="hub-sub">5v5 football on the full pitch. You control your striker, with three outfield team mates and a keeper. 2:00 match. No offside. Same coins and goals as a normal match.</p>
     <div class="hub-grid hub-grid-menu">
       ${card({ act: 'start', mode: 'street', badge: '5V5', title: 'PLAY STREET 5S', blurb: 'Your striker, three outfield players and a keeper. 2:00 match. No offside.', meta: '5-A-SIDE FOOTBALL', primary: true })}
@@ -154,13 +154,18 @@ function renderStreet() {
   </div>`;
 }
 
+function renderTeam() {
+  return `<div class="hub-screen active hub-team-screen" data-screen="team">
+    <div id="team-editor-page"></div>
+  </div>`;
+}
+
 function renderArc(id) {
   const m = ARC_MODES[id];
   const best = getArcBest(id);
   const bestLine = id === 'duel' ? `${best} DUEL WIN${best === 1 ? '' : 'S'}` : `${best} POINTS`;
   return `<div class="hub-screen active" data-screen="arc-${id}">
-    <div class="hub-subhead"><button type="button" class="hub-back" data-act="back">‹ BACK</button>
-      <div><div class="eyebrow">STRIKER ARC · ${m.badge}</div><h2 class="hub-title">${esc(m.name).toUpperCase()}</h2></div></div>
+    <div class="hub-subhead"><div><div class="eyebrow">STRIKER ARC · ${m.badge}</div><h2 class="hub-title">${esc(m.name).toUpperCase()}</h2></div></div>
     <p class="hub-sub">${esc(m.blurb)}</p>
     <div class="hub-grid hub-grid-menu">
       ${card({ act: 'start', mode: id, badge: m.badge, title: `PLAY ${esc(m.name).toUpperCase()}`, blurb: esc(m.hint), meta: `BEST: ${bestLine}`, primary: true })}
@@ -175,6 +180,7 @@ const SCREENS = {
   main: renderMain,
   competitive: renderCompetitive,
   play: renderPlay,
+  team: renderTeam,
   career: renderCareer,
   street: renderStreet,
   'arc-gauntlet': () => renderArc('gauntlet'),
@@ -184,11 +190,64 @@ const SCREENS = {
 };
 
 // ------------------------------------------------------------------ navigation
+const TAB_SETS = {
+  competitive: [
+    ['COMPETITIVE', 'tab', 'competitive'], ['PLAY', 'tab', 'play'], ['TEAM EDITOR', 'tab', 'team'],
+    ['STORE', 'shop'], ['MARKET', 'market'],
+  ],
+  play: [
+    ['COMPETITIVE', 'tab', 'competitive'], ['PLAY', 'tab', 'play'], ['TEAM EDITOR', 'tab', 'team'],
+    ['STORE', 'shop'], ['MARKET', 'market'],
+  ],
+  team: [
+    ['COMPETITIVE', 'tab', 'competitive'], ['PLAY', 'tab', 'play'], ['TEAM EDITOR', 'tab', 'team'],
+    ['STORE', 'shop'], ['MARKET', 'market'],
+  ],
+  career: [['CAREER', 'tab', 'career'], ['TEAM EDITOR', 'tab', 'team'], ['COMPETITIVE', 'tab', 'competitive']],
+  street: [['STREET 5S', 'tab', 'street'], ['TEAM EDITOR', 'tab', 'team'], ['COMPETITIVE', 'tab', 'competitive']],
+  'arc-gauntlet': [['GAUNTLET', 'tab', 'arc-gauntlet'], ['TEAM EDITOR', 'tab', 'team'], ['COMPETITIVE', 'tab', 'competitive']],
+  'arc-blitz': [['TARGET BLITZ', 'tab', 'arc-blitz'], ['TEAM EDITOR', 'tab', 'team'], ['COMPETITIVE', 'tab', 'competitive']],
+  'arc-duel': [['KEEPER DUEL', 'tab', 'arc-duel'], ['TEAM EDITOR', 'tab', 'team'], ['COMPETITIVE', 'tab', 'competitive']],
+  'arc-dribble': [['DRIBBLE & SHOOT', 'tab', 'arc-dribble'], ['TEAM EDITOR', 'tab', 'team'], ['COMPETITIVE', 'tab', 'competitive']],
+};
+
+function renderTabs() {
+  const tabs = TAB_SETS[screen];
+  if (!tabs) return '';
+  const buttons = tabs.map(([label, act, target]) => {
+    const active = (act === 'go' || act === 'tab') && target === screen ? ' is-active' : '';
+    const attrs = act === 'tab' ? `data-act="tab" data-go="${target}"` : `data-act="${act}"`;
+    return `<button type="button" class="hub-tab${active}" ${attrs}>${label}</button>`;
+  }).join('');
+  return `<nav class="hub-tabs" aria-label="Menu tabs"><button type="button" class="hub-tab hub-tab-back" data-act="menu">‹ MENU</button>${buttons}</nav>`;
+}
+
+function showcase() {
+  const data = screen === 'street'
+    ? [streetPreview, 'STREET FOOTBALL', '5V5 · FAST MATCHES']
+    : screen.startsWith('arc-')
+      ? [challengePreview, 'STRIKER ARC', 'SKILL CHALLENGES · SHOTS · DRIBBLES']
+      : screen === 'career'
+        ? [cupPreview, 'FLARE CUP', 'THREE MATCHES · ONE TROPHY']
+        : screen === 'play' || screen === 'team'
+          ? [matchPreview, screen === 'team' ? 'YOUR STARTING XI' : 'NIGHT LEAGUE', screen === 'team' ? 'BUILD YOUR TEAM' : '11V11 · FLOODLIT FOOTBALL']
+          : [matchPreview, 'FLARE FC', '11V11 · STREET 5S · STRIKER ARC'];
+  return `<aside class="hub-showcase" aria-label="Game preview">
+    <img src="${data[0]}" alt="${data[1]} gameplay preview" />
+    <div class="showcase-shade"></div>
+    <div class="showcase-caption"><span class="showcase-live"><i></i> GAME PREVIEW</span><b>${data[1]}</b><small>${data[2]}</small></div>
+  </aside>`;
+}
+
 function render() {
   if (!root) return;
   const fn = SCREENS[screen] || renderMain;
-  root.innerHTML = fn();
+  root.innerHTML = `<div class="hub-layout${screen === 'team' ? ' is-team' : ''}">
+    <section class="hub-main">${renderTabs()}${fn()}</section>
+    ${showcase()}
+  </div>`;
   root.dataset.screen = screen;
+  if (screen === 'team') mountTeamEditor(root.querySelector('#team-editor-page'));
 }
 
 function go(name) {
@@ -223,6 +282,8 @@ function onClick(e) {
   if (!b) return;
   const act = b.dataset.act;
   if (act === 'go') { go(b.dataset.go); return; }
+  if (act === 'tab') { go(b.dataset.go); return; }
+  if (act === 'menu') { screen = 'main'; history = []; render(); return; }
   if (act === 'back') { back(); return; }
   if (act === 'start') {
     const modeId = b.dataset.mode || 'match';
@@ -232,7 +293,7 @@ function onClick(e) {
     api.startGame(modeId, opts);
     return;
   }
-  if (act === 'team') { openTeamEditor(); return; }
+  if (act === 'team') { go('team'); return; }
   if (act === 'shop') { if (api.openShop) api.openShop(); return; }
   if (act === 'market') { openMarket('players'); return; }
   if (act === 'newcup') { resetCup(); render(); return; }
@@ -253,6 +314,6 @@ export function initHub(hostApi = {}) {
 if (typeof window !== 'undefined') {
   window.__flareHub = {
     open: (name = 'main') => { screen = SCREENS[name] ? name : 'main'; history = []; render(); },
-    back, pressPrimary, onMenuShown, get screen() { return screen; },
+    back, navigate: go, pressPrimary, onMenuShown, get screen() { return screen; },
   };
 }

@@ -1,9 +1,12 @@
-/* Team editor overlay: formation slots + owned players. */
-#team-editor { z-index: 36; }
+/* Team editor in-page panel: formation slots + owned players. */
+#team-editor { width: 100%; min-width: 0; text-align: left; padding: clamp(10px, 1.8vw, 18px); }
 .team-modal {
-  width: min(96vw, 940px); text-align: left; padding: clamp(14px, 2.6vw, 24px);
-  max-height: calc(100dvh - 20px); overflow-y: auto; touch-action: pan-y;
+  width: 100%; text-align: left; padding: clamp(10px, 1.8vw, 18px);
+  max-height: none; overflow: visible; touch-action: pan-y;
 }
+.team-editor-inline { margin: 0; background: linear-gradient(160deg, rgba(11, 24, 44, 0.9), rgba(5, 13, 26, 0.88)); border: 1px solid rgba(150, 195, 255, 0.2); border-radius: 16px; box-shadow: 0 12px 30px rgba(0,0,0,.28); }
+.te-actions { display: flex; gap: 8px; margin-top: 10px; }
+.te-actions .btn { flex: 1 1 0; padding: 9px 12px; font-size: 10px; }
 .te-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
 .te-head h2 { margin: 4px 0 6px; font-size: clamp(28px, 5.5vw, 44px); }
 .te-ovr {
@@ -75,8 +78,8 @@
 .te-msg { margin: 8px 0 0; min-height: 15px; font-size: 11px; font-weight: 700; color: #9fb4cd; text-align: center; }
 .te-msg.is-good { color: #8ff5b8; }
 
-@media (max-height: 560px) {
-  .team-modal { width: min(97vw, 960px); padding: 10px 16px; border-radius: 18px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .team-modal { padding: 8px 10px; border-radius: 12px; }
   .te-head h2 { font-size: 24px; margin: 1px 0 3px; }
   .te-ovr { padding: 5px 10px; }
   .te-ovr b { font-size: 20px; }
@@ -93,8 +96,8 @@
   .te-pc-top b { font-size: 10px; }
   .te-pc-stats { display: none; }
   .te-msg { margin-top: 3px; font-size: 10px; min-height: 12px; }
-  .team-modal .modal-actions { margin-top: 6px; }
-  .team-modal .modal-actions .btn { padding: 8px 14px; font-size: 12px; }
+  .te-actions { margin-top: 5px; }
+  .te-actions .btn { padding: 6px 10px; font-size: 9px; }
 }
 @media (max-width: 640px) {
   .te-body { grid-template-columns: 1fr; }
