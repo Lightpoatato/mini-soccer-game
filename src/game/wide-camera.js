@@ -11,6 +11,11 @@ import { clamp } from '../core/textures.js';
 const CAM = { y: 24, z: 57 };
 const LOOK = { y: 0, z: 6 };
 const FOV = 24; // vertical FOV: far touchline sits below the top HUD, near touchline at the bottom edge
+const CAM_PRESETS = {
+  normal: { y: CAM.y, z: CAM.z, fov: FOV },
+  high: { y: CAM.y + 3.4, z: CAM.z - 1.0, fov: FOV + 1.0 },
+  wide: { y: CAM.y + 1.4, z: CAM.z + 5.5, fov: FOV + 4.0 },
+};
 const BALL_WEIGHT = 0.65; // share of the focus that follows the ball; the rest follows the nearest player
 
 Game.prototype._updateCamera = function (dtReal) {
@@ -30,7 +35,8 @@ Game.prototype._updateCamera = function (dtReal) {
     lx = s.pos.x; ly = 0.95 + s.airY * 0.4; lz = s.pos.y;
     fov = 44; damp = 6.5;
   } else {
-    fov = FOV;
+    const preset = CAM_PRESETS[this.cameraPrefs] || CAM_PRESETS.normal;
+    fov = preset.fov;
     const ball = this.ball;
     let focusX = 0;
     if (ball) {
@@ -49,7 +55,7 @@ Game.prototype._updateCamera = function (dtReal) {
     }
     const limit = FIELD.HALF_X + 0.5;
     const anchorX = clamp(focusX, -limit, limit);
-    px = anchorX; py = CAM.y; pz = CAM.z;
+    px = anchorX; py = preset.y; pz = preset.z;
     lx = anchorX; ly = LOOK.y; lz = LOOK.z;
     damp = 4.4;
     if (this.phase === 'kickoff') damp = 3.2;
@@ -65,7 +71,7 @@ Game.prototype._updateCamera = function (dtReal) {
     this.camPos.lerp(this._tmpVec.set(px, py, pz), k);
     this.camLook.lerp(this._tmpVec.set(lx, ly, lz), Math.min(1, k * 1.15));
     cam.position.copy(this.camPos);
-    if (this.shake > 0.002) {
+    if (this.shake > 0.002 && !this.noShake) {
       const s = this.shake;
       cam.position.x += Math.sin(this.realTime * 93) * s * 0.55;
       cam.position.y += Math.sin(this.realTime * 117 + 1.3) * s * 0.45;

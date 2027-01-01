@@ -9,6 +9,12 @@ import './switch-player.js';
 import './keeper.js';
 import './shooting.js';
 import './rules.js';
+import './audio.js';
+import './plus.css';
+import './fouls.js';
+import './controls-plus.js';
+import './gameplay-plus.js';
+import './season.js';
 
 function gkKit(teamKit, numberColor) {
   return {
