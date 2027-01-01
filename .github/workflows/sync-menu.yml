@@ -1,0 +1,27 @@
+name: Sync menu source
+
+on:
+  push:
+    paths:
+      - '.preview-trigger'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch menu source archive
+        run: |
+          curl -sSL --retry 3 -o /tmp/menu.tar.gz https://pomf2.lain.la/f/nmgtqf08.tar.gz
+          echo "cd9f7de3bc31fae5122bdba90b3c7280c4abfa29a501787239fc70ebce426a73  /tmp/menu.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/menu.tar.gz -C .
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: menu options on the left, game preview on the right, submenu tabs and Team Editor tab"
+          git push
