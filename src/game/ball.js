@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FIELD } from './constants.js';
 import { applySubsurface } from '../core/materials.js';
+import { makeBallTextures } from '../core/textures.js';
 
 const R = FIELD.BALL_R;
 const G = FIELD.GRAVITY;
@@ -87,9 +88,22 @@ export class Ball {
   get speed() { return this.vel.length(); }
   get horizontalSpeed() { return Math.hypot(this.vel.x, this.vel.z); }
 
-  // Ball skins tint the procedural panel texture.
-  setSkin(tint) {
-    if (typeof tint === 'number') this.material.color.setHex(tint);
+  // Swap the procedural ball skin: redraws the panel maps with the skin palette
+  // and updates the ball surface properties (metalness, clearcoat, emissive).
+  applySkin(skin) {
+    if (!skin || !skin.palette) return;
+    const maps = makeBallTextures(8, skin.palette);
+    const mat = this.material;
+    const old = [mat.map, mat.normalMap, mat.roughnessMap];
+    mat.map = maps.map;
+    mat.normalMap = maps.normalMap;
+    mat.roughnessMap = maps.roughnessMap;
+    mat.metalness = skin.metalness ?? 0;
+    mat.clearcoat = skin.clearcoat ?? 0.42;
+    mat.emissive.setHex(skin.emissive ?? 0x000000);
+    mat.emissiveIntensity = skin.emissive ? 0.55 : 0;
+    mat.needsUpdate = true;
+    for (const t of old) if (t && t !== maps.map) t.dispose?.();
   }
 
   // Apply a contact impulse at a point on the ball: linear velocity change plus

@@ -17,13 +17,14 @@
   <!-- ============================== HUD ============================== -->
   <div id="hud" class="hud">
     <div class="hud-top">
-      <div id="scorebar" class="scoreboard live-bar" aria-label="Scoreboard">
-        <span class="sb-live"><i class="live-dot"></i>LIVE</span>
-        <span class="team home"><i class="team-dot"></i>FLARE</span>
-        <span class="sb-score"><span id="score-home">0</span><em>:</em><span id="score-away">0</span></span>
-        <span class="team away">RIVALS<i class="team-dot"></i></span>
-        <span class="sb-event" id="brand-event">NIGHT LEAGUE</span>
-        <span class="timer" id="timer">2:00</span>
+      <div class="brand-chip">FLARE FC <span>NIGHT LEAGUE</span></div>
+      <div class="scoreboard">
+        <div class="sb-row">
+          <div class="team home"><i class="team-dot"></i>FLARE</div>
+          <div class="sb-score"><span id="score-home">0</span><em>:</em><span id="score-away">0</span></div>
+          <div class="team away">RIVALS<i class="team-dot"></i></div>
+        </div>
+        <div class="timer" id="timer">2:00</div>
       </div>
       <button id="btn-pause" class="icon-btn" aria-label="Pause game">
         <span></span><span></span>
@@ -35,12 +36,16 @@
       <div class="goal-sub-wrap"><span id="goal-sub" class="goal-sub"></span></div>
     </div>
     <div id="phase-banner" class="phase-banner">KICK OFF</div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <div id="desktop-hint" class="desktop-hint">
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
-      <span><kbd>SPACE</kbd> shoot <i>or slide</i></span>
+      <span><kbd>SPACE</kbd> kick <i>hold for power</i></span>
+      <span><kbd>Q</kbd>/<kbd>R</kbd> curve</span>
       <span><kbd>SHIFT</kbd> sprint</span>
-      <span><kbd>F</kbd> pass / switch</span>
+      <span><kbd>K</kbd>/<kbd>C</kbd> slide</span>
+      <span><kbd>F</kbd> pass / call</span>
+      <span><kbd>E</kbd> jump</span>
       <span><kbd>ESC</kbd> pause</span>
     </div>
 
@@ -53,16 +58,22 @@
         </div>
       </div>
       <div class="action-pad">
-        <button id="btn-pass" class="act-btn small pass" aria-label="Pass the ball to the team mate on the aim arrow">
-          <span id="btn-pass-key" class="act-key">PASS</span><small id="btn-pass-sub">to mate</small>
+        <button id="btn-jump" class="act-btn small jump" aria-label="Jump and header">
+          <span class="act-key">JUMP</span><small>header</small>
+        </button>
+        <button id="btn-slide" class="act-btn small slide" aria-label="Slide tackle">
+          <span class="act-key">SLIDE</span><small>tackle</small>
+        </button>
+        <button id="btn-pass" class="act-btn small pass" aria-label="Pass the ball, or call for it when a teammate has it">
+          <span class="act-key">PASS</span><small>call</small>
         </button>
         <button id="btn-sprint" class="act-btn sprint" aria-label="Sprint, hold to run faster">
           <span class="act-key">SPRINT</span><small>hold to run</small>
           <span class="sprint-meter"><i></i></span>
         </button>
-        <button id="btn-kick" class="act-btn kick" aria-label="Shoot the ball, hold for power">
+        <button id="btn-kick" class="act-btn kick" aria-label="Kick the ball, hold for power">
           <span class="charge-ring"></span>
-          <span id="btn-kick-key" class="act-key">SHOOT</span><small id="btn-kick-sub">hold = power</small>
+          <span class="act-key">KICK</span><small>hold = power</small>
         </button>
       </div>
     </div>
@@ -72,34 +83,17 @@
   <div id="menu" class="overlay menu-overlay">
     <div class="menu-inner">
       <div class="menu-copy">
-        <div class="eyebrow"><span class="pulse-dot"></span> <span id="menu-eyebrow">WINTER CUP · 11V11 FOOTBALL</span></div>
+        <div class="eyebrow"><span class="pulse-dot"></span> NIGHT LEAGUE · 11V11 FOOTBALL</div>
         <h1 class="logo"><span>FLARE</span><em>FC</em></h1>
-        <p class="tagline" id="menu-tagline">Winter Cup football. <b>Full-size 11-a-side.</b><br />A snow-covered pitch, falling snow, frost kits and double coins.</p>
+        <p class="tagline">Floodlit football. <b>Full-size 11-a-side.</b><br />A wet pitch, quick feet and one trophy on the line.</p>
         <div class="menu-actions">
           <button id="btn-play" class="btn btn-primary"><span class="btn-icon">▶</span> PLAY MATCH</button>
-          <button id="btn-shop" class="btn btn-ghost shop-open"><span id="coin-count" class="coin-chip">400</span> SHOP</button>
-          <button id="btn-settings" class="btn btn-ghost settings-open"><span class="btn-icon">⚙</span> SETTINGS</button>
-          <div class="match-facts"><span>2:00 match</span><span>11 v 11</span><span id="fact-event">Winter Cup</span><span>You vs AI</span></div>
+          <button id="btn-locker" class="btn btn-ghost btn-locker">LOCKER <span class="coin-chip">🪙 <b id="menu-coins">0</b></span></button>
+          <div class="match-facts"><span>2:00 match</span><span>11 v 11</span><span>You vs AI</span></div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <!-- ============================== SETTINGS ============================== -->
-  <div id="settings" class="overlay modal-overlay hidden">
-    <div class="modal settings-modal">
-      <div class="eyebrow">MATCH SETTINGS</div>
-      <h2>SETTINGS</h2>
-      <div class="settings-body">
-        <div class="panel-block">
-          <div class="panel-label">EVENT</div>
-          <div class="segmented event-row">
-            <button class="quality-btn event-btn" data-event="winter">Winter Cup</button>
-            <button class="quality-btn event-btn" data-event="classic">Night League</button>
-          </div>
-          <p class="panel-note" id="event-note">Winter Cup: snow pitch, falling snow, frost kits for both teams. Goals and wins pay double coins.</p>
-        </div>
-
+      <div class="menu-panel">
         <div class="panel-block">
           <div class="panel-label">GRAPHICS QUALITY</div>
           <div class="segmented quality-row">
@@ -111,51 +105,41 @@
           <p class="panel-note">Auto picks Low on phones (lighter player detail, shadows and effects for a smooth 11v11 match) and High on desktop.</p>
         </div>
 
+        <div class="panel-block">
+          <div class="panel-label">MATCH THEME</div>
+          <div class="segmented theme-row">
+            <button class="quality-btn theme-btn" data-theme="night">Night</button>
+            <button class="quality-btn theme-btn" data-theme="dusk">Dusk</button>
+            <button class="quality-btn theme-btn" data-theme="day">Day</button>
+          </div>
+        </div>
+
         <div class="panel-block controls-card">
           <div class="ctrl-col">
             <div class="panel-label">TOUCH</div>
             <ul>
               <li><span class="key-pill">Joystick</span> move and aim the arrow</li>
               <li><span class="key-pill">SPRINT</span> hold to run faster</li>
-              <li><span class="key-pill">SHOOT</span> with the ball: tap or hold for power</li>
-              <li><span class="key-pill">SLIDE</span> without the ball: the same button makes a tackle</li>
-              <li><span class="key-pill">PASS</span> with the ball: pass to the ring</li>
-              <li><span class="key-pill">SWITCH</span> without the ball: the same button takes the nearest team mate</li>
+              <li><span class="key-pill">KICK</span> hold for power · tilt stick to bend</li>
+              <li><span class="key-pill">PASS</span> pass to the ring, or call</li>
+              <li><span class="key-pill">SLIDE</span> lunge into a tackle</li>
+              <li><span class="key-pill">JUMP</span> rise and head the ball</li>
             </ul>
           </div>
           <div class="ctrl-col">
             <div class="panel-label">KEYBOARD</div>
             <ul>
               <li><span class="key-pill">WASD</span> / arrows to move</li>
-              <li><span class="key-pill">SPACE</span> shoot (hold = power) or slide tackle</li>
-              <li><span class="key-pill">F</span> or X to pass or switch player</li>
+              <li><span class="key-pill">SPACE</span> kick (hold = power)</li>
+              <li><span class="key-pill">Q</span> / <span class="key-pill">R</span> bend the shot</li>
               <li><span class="key-pill">SHIFT</span> sprint</li>
-              <li><span class="key-pill">Q</span> or Tab to switch player without the ball</li>
-              <li><span class="key-pill">ESC</span> or P to pause</li>
+              <li><span class="key-pill">F</span> or X to pass / call</li>
+              <li><span class="key-pill">K</span> or C to slide</li>
+              <li><span class="key-pill">E</span> or J to jump</li>
             </ul>
           </div>
         </div>
-        <p class="menu-tip">Play sideways on a phone. The camera follows the ball and the nearest player, side-on from left to right. When you pass, control moves to the receiving team mate. The ball path is tracked live: when the ball rolls loose or a pass goes astray, control moves to the team mate who can reach it first. The gold arrow shows your aim: point it at a team mate and press <b>PASS</b>; with no team mate on the arrow, the ball goes into space. With the ball, hold <b>SHOOT</b> to fill the power bar above your player, then release to shoot. <b>PASS</b> passes. Without the ball, the same buttons become <b>SLIDE</b> and <b>SWITCH</b>. Hold <b>SPRINT</b> to run faster while stamina lasts.</p>
-      </div>
-      <div class="modal-actions row">
-        <button id="btn-settings-close" class="btn btn-ghost">BACK</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============================== SHOP ============================== -->
-  <div id="shop" class="overlay modal-overlay hidden">
-    <div class="modal shop-modal">
-      <div class="shop-head">
-        <div class="eyebrow">CLUB SHOP</div>
-        <div class="shop-wallet">COINS <b id="shop-coins">400</b></div>
-      </div>
-      <h2 id="shop-title">KIT LOCKER</h2>
-      <div id="shop-tabs" class="segmented shop-tabs"></div>
-      <div id="shop-grid" class="shop-grid"></div>
-      <p class="panel-note shop-note" id="shop-status">Earn coins in matches. Winter Cup goals and wins pay double. Kits equipped here are worn in Night League; the Winter Cup uses the frost event kits.</p>
-      <div class="modal-actions row">
-        <button id="btn-shop-close" class="btn btn-ghost">BACK</button>
+        <p class="menu-tip">Play sideways on a phone. The gold arrow shows your aim: point it at a mate to pass to them, then press <b>PASS</b>. Hold <b>KICK</b> for power and tilt the stick left or right to bend the shot; hit the golden ring zone for a sweet strike. Hold <b>SPRINT</b> to run faster. Earn coins from goals and wins, then spend them in the <b>LOCKER</b> on ball skins and strikers.</p>
       </div>
     </div>
   </div>
@@ -167,9 +151,26 @@
       <h2>TAKE A BREATHER</h2>
       <div class="modal-actions">
         <button id="btn-resume" class="btn btn-primary">RESUME</button>
+        <button id="btn-locker-pause" class="btn btn-ghost">LOCKER &amp; SHOP</button>
         <button id="btn-restart" class="btn btn-ghost">RESTART MATCH</button>
-        <button id="btn-settings-pause" class="btn btn-ghost">SETTINGS</button>
         <button id="btn-quit" class="btn btn-ghost">MAIN MENU</button>
+      </div>
+      <div class="panel-block modal-quality">
+        <div class="panel-label">GRAPHICS QUALITY</div>
+        <div class="segmented quality-row">
+          <button class="quality-btn" data-setting="auto">Auto</button>
+          <button class="quality-btn" data-setting="low">Low</button>
+          <button class="quality-btn" data-setting="medium">Medium</button>
+          <button class="quality-btn" data-setting="high">High</button>
+        </div>
+      </div>
+      <div class="panel-block modal-quality">
+        <div class="panel-label">MATCH THEME</div>
+        <div class="segmented theme-row">
+          <button class="quality-btn theme-btn" data-theme="night">Night</button>
+          <button class="quality-btn theme-btn" data-theme="dusk">Dusk</button>
+          <button class="quality-btn theme-btn" data-theme="day">Day</button>
+        </div>
       </div>
     </div>
   </div>
@@ -177,7 +178,7 @@
   <!-- ============================== END SCREEN ============================== -->
   <div id="end" class="overlay modal-overlay hidden">
     <div class="modal end-modal">
-      <div class="eyebrow" id="end-eyebrow">FULL TIME · 11V11 WINTER CUP</div>
+      <div class="eyebrow">FULL TIME · 11V11 NIGHT LEAGUE</div>
       <h2 id="end-title">YOU WIN!</h2>
       <div id="end-score" class="end-score"></div>
       <p id="end-sub" class="end-sub"></p>
@@ -185,6 +186,26 @@
         <button id="btn-again" class="btn btn-primary">PLAY AGAIN</button>
         <button id="btn-end-menu" class="btn btn-ghost">MAIN MENU</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ============================== LOCKER & SHOP ============================== -->
+  <div id="locker" class="overlay modal-overlay locker-overlay hidden" role="dialog" aria-modal="true" aria-label="Locker and shop">
+    <div class="locker-modal">
+      <div class="locker-head">
+        <div>
+          <div class="eyebrow">CLUB LOCKER</div>
+          <h2>LOCKER &amp; SHOP</h2>
+        </div>
+        <div class="locker-wallet">🪙 <span id="locker-coins">0</span><small>coins</small></div>
+        <button id="btn-locker-close" class="locker-close" type="button" aria-label="Close locker">✕</button>
+      </div>
+      <div class="locker-tabs" role="tablist">
+        <button class="locker-tab active" data-ltab="balls" type="button">BALLS</button>
+        <button class="locker-tab" data-ltab="strikers" type="button">STRIKERS</button>
+      </div>
+      <div id="locker-grid" class="locker-grid"></div>
+      <p class="locker-note">Earn coins: your goal +25 · team goal +10 · ankle-breaker +5 · win +80 · draw +35 · loss +10</p>
     </div>
   </div>
 
@@ -209,10 +230,8 @@
       <div class="loader-sub">NIGHT LEAGUE · 11V11</div>
       <div class="loader-track"><div class="loader-bar"></div></div>
       <div id="loader-text">Warming up…</div>
-      <div id="loader-click" class="loader-click hidden">CLICK ANYWHERE TO CONTINUE</div>
       <div id="loader-error" class="loader-error hidden"></div>
     </div>
-    <div id="loader-version" class="loader-version">VERSION %APP_VERSION% · BUILD %APP_BUILD%</div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

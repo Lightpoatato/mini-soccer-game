@@ -20,6 +20,13 @@ const SKY_FRAG = /* glsl */`
   varying vec3 vDir;
   uniform vec3 uSunDir;
   uniform float uTime;
+  uniform vec3 uZenith;
+  uniform vec3 uMid;
+  uniform vec3 uHorizon;
+  uniform vec3 uBaseCol;
+  uniform vec3 uSunCol;
+  uniform float uGlow;
+  uniform float uStars;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(234.34, 435.345));
@@ -44,33 +51,30 @@ const SKY_FRAG = /* glsl */`
     float h = d.y;
     float az = max(dot(normalize(vec3(d.x, 0.0001, d.z)), normalize(vec3(sd.x, 0.0001, sd.z))), 0.0);
 
-    vec3 zenith = vec3(0.010, 0.022, 0.072);
-    vec3 mid = vec3(0.030, 0.072, 0.175);
-    vec3 horizon = vec3(0.19, 0.16, 0.27);
-    vec3 col = mix(horizon, mid, smoothstep(0.0, 0.26, h));
-    col = mix(col, zenith, smoothstep(0.16, 0.8, h));
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.26, h));
+    col = mix(col, uZenith, smoothstep(0.16, 0.8, h));
 
-    // sunset glow on the sun's side, cool teal haze on the other
+    // warm glow on the sun's side, cool haze on the other (theme controlled)
     float lowBand = exp(-max(h, 0.0) * 8.5);
-    col += vec3(1.0, 0.36, 0.12) * pow(az, 5.0) * lowBand * 1.15;
-    col += vec3(0.95, 0.45, 0.25) * pow(az, 2.0) * lowBand * 0.22;
+    col += uSunCol * pow(az, 5.0) * lowBand * 0.62 * uGlow;
+    col += uSunCol * vec3(0.95, 0.45, 0.25) * pow(az, 2.0) * lowBand * 0.22 * uGlow;
     col += vec3(0.12, 0.35, 0.65) * pow(1.0 - az, 2.5) * lowBand * 0.22;
 
     // sun disc and halo
     float sdv = max(dot(d, sd), 0.0);
-    col += vec3(1.0, 0.55, 0.24) * pow(sdv, 1400.0) * 34.0;
-    col += vec3(1.0, 0.40, 0.17) * pow(sdv, 36.0) * 0.95;
-    col += vec3(1.0, 0.50, 0.25) * pow(sdv, 6.0) * 0.20;
+    col += uSunCol * pow(sdv, 1400.0) * 34.0;
+    col += uSunCol * pow(sdv, 36.0) * 0.95 * uGlow;
+    col += uSunCol * pow(sdv, 6.0) * 0.20 * uGlow;
 
-    // drifting cloud deck, warmed near the sunset
+    // drifting cloud deck, warmed near the sun
     float cloud = 0.0;
     if (h > 0.005) {
       vec2 cuv = d.xz / (h + 0.16) * 1.05 + vec2(uTime * 0.004, 0.0);
       float n = fbm(cuv * 1.35 + vec2(3.2, 1.4));
       cloud = smoothstep(0.50, 0.78, n) * smoothstep(0.01, 0.18, h) * (1.0 - smoothstep(0.5, 0.95, h));
-      vec3 ccol = mix(vec3(0.035, 0.052, 0.115), vec3(0.62, 0.27, 0.24), pow(az, 2.2));
-      ccol += vec3(0.75, 0.32, 0.16) * pow(sdv, 10.0) * 1.4;
-      ccol += vec3(0.10, 0.15, 0.24) * smoothstep(0.5, 0.85, h);
+      vec3 ccol = mix(uMid * 0.9 + vec3(0.012), uHorizon * 1.05 + uSunCol * 0.16, pow(az, 2.2));
+      ccol += uSunCol * pow(sdv, 10.0) * 1.3 * uGlow;
+      ccol += uMid * 0.35 * smoothstep(0.5, 0.85, h);
       col = mix(col, ccol, cloud * 0.82);
     }
 
@@ -81,10 +85,10 @@ const SKY_FRAG = /* glsl */`
     float starCore = pow(max(0.0, 1.0 - length(fract(suv) - 0.5) * 2.3), 7.0);
     float tw = 0.65 + 0.35 * sin(uTime * 2.2 + rnd * 50.0);
     float star = step(0.975, rnd) * starCore * tw;
-    col += vec3(0.72, 0.84, 1.0) * star * 2.4 * smoothstep(0.10, 0.42, h) * (1.0 - cloud);
+    col += vec3(0.72, 0.84, 1.0) * star * 2.4 * smoothstep(0.10, 0.42, h) * (1.0 - cloud) * uStars;
 
-    // dark horizon base below the field
-    col = mix(vec3(0.010, 0.016, 0.030), col, smoothstep(-0.10, 0.0, h));
+    // horizon base below the field
+    col = mix(uBaseCol, col, smoothstep(-0.10, 0.0, h));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -97,6 +101,13 @@ export function createSky(scene) {
     uniforms: {
       uSunDir: { value: SUN_VISUAL_DIR.clone() },
       uTime: { value: 0 },
+      uZenith: { value: new THREE.Vector3(0.010, 0.022, 0.072) },
+      uMid: { value: new THREE.Vector3(0.030, 0.072, 0.175) },
+      uHorizon: { value: new THREE.Vector3(0.19, 0.16, 0.27) },
+      uBaseCol: { value: new THREE.Vector3(0.010, 0.016, 0.030) },
+      uSunCol: { value: new THREE.Vector3(1.0, 0.55, 0.24) },
+      uGlow: { value: 1.0 },
+      uStars: { value: 1.0 },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -394,4 +405,60 @@ export function createFloodlights(scene, quality) {
 
 export function applyEnvironmentQuality(lights, quality) {
   updateShadowQuality(lights, quality);
+}
+
+// ------------------------------------------------------------------ match themes
+export const THEME_PRESETS = {
+  night: {
+    sky: { zenith: [0.010, 0.022, 0.072], mid: [0.030, 0.072, 0.175], horizon: [0.19, 0.16, 0.27], base: [0.010, 0.016, 0.030], sun: [1.0, 0.55, 0.24], glow: 1.0, stars: 1.0 },
+    fog: 0x0f1a32, env: 0.9,
+    sunColor: 0xffd6ad, sunInt: 2.9, hemiSky: 0x7fa8ff, hemiGround: 0x153226, hemiInt: 0.78,
+    fillColor: 0x6ea6ff, fillInt: 0.55, spotInt: 1350,
+    beamColor: 0xb9d4ff, beam: 0.26, beamLow: 0.19,
+  },
+  dusk: {
+    sky: { zenith: [0.07, 0.04, 0.20], mid: [0.34, 0.11, 0.30], horizon: [0.95, 0.46, 0.24], base: [0.06, 0.03, 0.08], sun: [1.0, 0.62, 0.32], glow: 1.25, stars: 0.35 },
+    fog: 0x3b1f32, env: 0.78,
+    sunColor: 0xffb37a, sunInt: 3.0, hemiSky: 0xffc2d6, hemiGround: 0x2a1a33, hemiInt: 0.72,
+    fillColor: 0x9a7bff, fillInt: 0.4, spotInt: 900,
+    beamColor: 0xffe3c4, beam: 0.12, beamLow: 0.09,
+  },
+  day: {
+    sky: { zenith: [0.07, 0.32, 0.72], mid: [0.26, 0.58, 0.90], horizon: [0.72, 0.87, 0.97], base: [0.42, 0.60, 0.74], sun: [1.0, 0.96, 0.82], glow: 0.3, stars: 0.0 },
+    fog: 0x9fc9e8, env: 1.0,
+    sunColor: 0xfff2dd, sunInt: 3.3, hemiSky: 0xdff2ff, hemiGround: 0x2d6b3a, hemiInt: 0.95,
+    fillColor: 0xa9c8ff, fillInt: 0.35, spotInt: 380,
+    beamColor: 0xffffff, beam: 0.0, beamLow: 0.0,
+  },
+};
+
+export function applyThemeToScene(name, { scene, sky, lights, floodlights, qualityName = 'medium' }) {
+  const t = THEME_PRESETS[name] || THEME_PRESETS.night;
+  const u = sky?.material?.uniforms;
+  if (u) {
+    u.uZenith.value.set(...t.sky.zenith);
+    u.uMid.value.set(...t.sky.mid);
+    u.uHorizon.value.set(...t.sky.horizon);
+    u.uBaseCol.value.set(...t.sky.base);
+    u.uSunCol.value.set(...t.sky.sun);
+    u.uGlow.value = t.sky.glow;
+    u.uStars.value = t.sky.stars;
+  }
+  if (scene?.fog) scene.fog.color.setHex(t.fog);
+  if (scene && 'environmentIntensity' in scene) scene.environmentIntensity = t.env;
+  if (lights) {
+    lights.sun.color.setHex(t.sunColor); lights.sun.intensity = t.sunInt;
+    lights.hemi.color.setHex(t.hemiSky); lights.hemi.groundColor.setHex(t.hemiGround); lights.hemi.intensity = t.hemiInt;
+    lights.fill.color.setHex(t.fillColor); lights.fill.intensity = t.fillInt;
+    for (const s of lights.spots || []) s.intensity = t.spotInt;
+  }
+  if (floodlights) {
+    const op = qualityName === 'low' ? t.beamLow : t.beam;
+    for (const b of floodlights.beams || []) {
+      b.material.uniforms.uColor.value.setHex(t.beamColor);
+      b.material.uniforms.uOpacity.value = op;
+    }
+    for (const m of floodlights.masts || []) m.visible = true;
+  }
+  return t;
 }
