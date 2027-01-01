@@ -91,6 +91,11 @@ export function choosePassTarget(p, team, list, oppList, px, pz, attack, userWan
     // square or short backward pass is allowed to keep possession.
     const canBack = px * attack > 0;
     if (advance < (canBack ? -14 : 0.5)) continue;
+    // Never aim a pass at a team mate who is already offside.
+    const oppXs = oppList.filter((o) => !o.sentOff).map((o) => o.pos.x * attack).sort((a, b) => b - a);
+    const secondLast = oppXs.length >= 2 ? oppXs[1] : (oppXs[0] ?? 0);
+    const offLine = Math.max(secondLast, px * attack);
+    if (m.pos.x * attack > 0.6 && m.pos.x * attack > offLine + 0.4) continue;
     if (team === 0 && m.isUser && userWantsBall && md >= 5 && md <= 38) return m;
 
     // Lead point: where the mate should meet the ball.
@@ -255,9 +260,10 @@ export function formationTarget(p, attack, bx, bz, teamPoss, userP, userOnBall =
   if (teamPoss && carrier && carrier !== p && p.role !== 'def') {
     const dc = Math.hypot(tx - carrier.pos.x, tz - carrier.pos.y);
     if (dc > 4.5 && dc < 34) {
-      const runLen = p.role === 'st' ? 5.2 : p.role === 'winger' ? 4.6 : 2.8;
+      const runLen = p.role === 'st' ? 6.2 : p.role === 'winger' ? 5.3 : 3.8;
       let runX = attack * runLen;
       let runZ = p.role === 'winger' ? (tz >= 0 ? 1 : -1) * 1.4 : 0;
+
       if (oppList) {
         let nopp = 99, nx = 0, nz = 0;
         for (const o of oppList) {
@@ -272,7 +278,7 @@ export function formationTarget(p, attack, bx, bz, teamPoss, userP, userOnBall =
         }
       }
       const rl = Math.hypot(runX, runZ) || 1;
-      const cap = 6.0;
+      const cap = 6.8;
       if (rl > cap) { runX *= cap / rl; runZ *= cap / rl; }
       tx = clamp(tx + runX, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
       tz = clamp(tz + runZ, -FIELD.PLAYER_WALL_Z + 1.4, FIELD.PLAYER_WALL_Z - 1.4);
@@ -331,6 +337,15 @@ export function formationTarget(p, attack, bx, bz, teamPoss, userP, userOnBall =
       tx = clamp(tx, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
       tz = clamp(tz, -FIELD.PLAYER_WALL_Z + 1.4, FIELD.PLAYER_WALL_Z - 1.4);
     }
+  }
+  // Stay onside: hold the run on the last defender or the ball, whichever is
+  // further forward, so attackers are free to receive a pass.
+  if (teamPoss && oppList && oppList.length) {
+    const oppXs = oppList.filter((o) => !o.sentOff).map((o) => o.pos.x * attack).sort((a, b) => b - a);
+    const secondLast = oppXs.length >= 2 ? oppXs[1] : (oppXs[0] ?? 0);
+    const line = Math.max(secondLast, bx * attack, 0);
+    if (tx * attack > line + 0.55) tx = (line + 0.55) * attack;
+    tx = clamp(tx, -FIELD.PLAYER_WALL_X + 1.4, FIELD.PLAYER_WALL_X - 1.4);
   }
   if (mates && mates.length) {
     const s = separateTarget(p, tx, tz, mates, 6.2);
