@@ -15,6 +15,8 @@ import './fouls.js';
 import './controls-plus.js';
 import './gameplay-plus.js';
 import './season.js';
+import './stats.js';
+import './market.js';
 
 function gkKit(teamKit, numberColor) {
   return {
