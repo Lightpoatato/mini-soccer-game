@@ -75,7 +75,7 @@ export class Game {
     this.sssLight = sssLight;
     this.events = events;
 
-    this.input = { moveX: 0, moveY: 0, kickHeld: false, sprintHeld: false, sprint: false, curve: 0 };
+    this.input = { moveX: 0, moveY: 0, kickHeld: false, sprintHeld: false, sprint: false };
     this.pending = { kick: false, slide: false, jump: false, pass: false };
     this.callTimer = 0;
     this.stamina = 1;
@@ -83,10 +83,7 @@ export class Game {
     this.sprintLocked = false;
     this.aimDir = { x: 1, z: 0 };
     this.aimAngle = 0;
-    this.matchCoins = 0;
     this.passTarget = null;
-    this.profile = null;
-    this.stats = { speed: 1, shot: 1, curve: 1, dribble: 0 };
     this.aiStats = this._freshStats();
 
     this.scores = [0, 0];
@@ -209,24 +206,8 @@ export class Game {
     if (this.user) {
       this.user.sprintAgility = 1;
       this.user.aimAngle = this.user.facing;
-      if (this.user.ai) this.user.ai.curl = 0;
     }
     this.passTarget = null;
-  }
-
-  // Locker striker profile: kit/celebration look plus small stat effects.
-  // pace -> run speed, shooting -> kick power, dribble -> tighter magnet orbit,
-  // curve -> stronger bend on the ball.
-  setProfile(profile) {
-    this.profile = profile || null;
-    const s = (profile && profile.stats) || { sho: 86, pac: 86, dri: 86, cur: 86 };
-    this.stats = {
-      speed: 1 + (s.pac - 86) * 0.0025,
-      shot: 1 + (s.sho - 86) * 0.0035,
-      curve: 1 + (s.cur - 86) * 0.008,
-      dribble: (s.dri - 86) * 0.004,
-    };
-    if (this.user && profile) this.user.applyLook(profile);
   }
 
   _resetAIState() {
@@ -236,7 +217,7 @@ export class Game {
       p.ai.intent = 'none';
       p.ai.passTarget = null;
       p.ai.shootBias = Math.random();
-      p.ai.cooldown = 0; p.ai.passCooldown = 0; p.ai.tackleCooldown = 0; p.ai.kickCooldown = 0; p.ai.ankleCooldown = 0;
+      p.ai.cooldown = 0; p.ai.passCooldown = 0; p.ai.tackleCooldown = 0; p.ai.kickCooldown = 0;
       p.ai.curl = 0; p.ai.aimX = 1; p.ai.aimZ = 0; p.ai.power = 0.6; p.ai.forceShoot = false;
       p.ai.headerAim = null;
     }
@@ -283,7 +264,6 @@ export class Game {
 
   startMatch() {
     this.scores = [0, 0];
-    this.matchCoins = 0;
     this.timeLeft = FIELD.MATCH_TIME;
     this.elapsed = 0;
     this.phase = 'kickoff';
@@ -334,10 +314,7 @@ export class Game {
     for (const p of this.all) { p.setMove(0, 0, 0); p.state = 'idle'; p.moveActive = false; }
     this.postfx.resetHistory();
     const result = this.scores[0] > this.scores[1] ? 'win' : (this.scores[0] < this.scores[1] ? 'lose' : 'draw');
-    const reward = result === 'win' ? 80 : result === 'draw' ? 35 : 10;
-    this.matchCoins = (this.matchCoins || 0) + reward;
-    this.events.onCoins?.(reward, result === 'win' ? 'WIN BONUS' : result === 'draw' ? 'DRAW BONUS' : 'MATCH BONUS');
-    this.events.onEnd?.({ home: this.scores[0], away: this.scores[1], result, coins: this.matchCoins });
+    this.events.onEnd?.({ home: this.scores[0], away: this.scores[1], result });
   }
 
   requestKick() { if (this.phase === 'play') this.pending.kick = true; }
@@ -493,7 +470,6 @@ export class Game {
       p.touchCooldown = Math.max(0, (p.touchCooldown || 0) - dt);
       p.dribbleCooldown = Math.max(0, (p.dribbleCooldown || 0) - dt);
       p.dribbleHold = Math.max(0, (p.dribbleHold || 0) - dt);
-      if (p.ai) p.ai.ankleCooldown = Math.max(0, (p.ai.ankleCooldown || 0) - dt);
     }
 
     // ---- user movement + sprint stamina
@@ -512,7 +488,7 @@ export class Game {
     user.sprintAgility = this.sprinting ? SPRINT_AGILITY : 1;
     if (mag > 0.05) {
       const n = Math.max(1, mag);
-      const speed = USER_SPEED * this.stats.speed * (this.sprinting ? SPRINT_MULT : 1);
+      const speed = USER_SPEED * (this.sprinting ? SPRINT_MULT : 1);
       user.setMove(my / n, mx / n, speed * Math.min(1, mag));
     } else {
       user.setMove(0, 0, 0);
@@ -525,8 +501,6 @@ export class Game {
         const aim = this._userAim();
         // stride speed follows a ball rolling along (or toward) the chosen line
         const along = this.ball.vel.x * aim.x + this.ball.vel.z * aim.z;
-        user.ai.curl = 0;
-        user.kickStickBase = mx; // stick position at kick start; extra sideways tilt bends the shot
         user.startKick(aim.x, aim.z, 0.62, 1.75 + clamp(along + 0.7, 0, 7.2));
       }
     }
@@ -573,17 +547,9 @@ export class Game {
       this.pending.jump = false;
       if (user.canJump) user.startJump();
     }
-    // hold-to-power + curve: while KICK stays down, power ramps up to contact.
-    // Pushing the stick further left or right than at kick start bends the
-    // strike (Q/R on a keyboard also bend it). The stick at kick start still
-    // sets the aim line, so a normal diagonal run does not add unwanted curve.
+    // hold-to-power: while the kick button stays down, power ramps up to contact
     if (user.state === 'kick' && this.input.kickHeld) {
       user.kickPower = clamp(0.62 + user.stateTime * 1.35, 0.62, 1.0);
-      const tilt = mx - (user.kickStickBase || 0);
-      const stickCurve = Math.abs(tilt) > 0.2 ? clamp(tilt * 1.5, -1, 1) : 0;
-      const targetCurl = clamp(stickCurve + (this.input.curve || 0), -1, 1);
-      const cur = user.ai.curl || 0;
-      user.ai.curl = cur + (targetCurl - cur) * Math.min(1, 12 * dt);
     }
 
     // ---- AI decisions
@@ -604,7 +570,6 @@ export class Game {
     this._handleSlideSweeps();
     this._handleHeaderSweeps();
     this._handleDribbles(dt);
-    this._checkAnkleBreaks();
 
     // remember effector positions for next substep's swept tests
     for (const p of all) {
@@ -693,26 +658,14 @@ export class Game {
     const isPass = !isHeader && p.kickKind === 'pass';
     let power = isPass ? clamp(p.kickPower, 0.16, 0.62) : clamp(p.kickPower, 0.3, 1.0);
     if (isHeader) power = clamp(p.ai.headerPower || 0.72, 0.5, 1.0);
-    const pro = p.isUser && !isHeader && !isPass ? this.stats : null;
-    if (pro) power = clamp(power * pro.shot, 0.3, 1.12);
-    // Sweet spot: timing the held KICK so contact lands at 76-88% charge adds
-    // a little extra power to the user's shot.
-    let sweet = false;
-    if (p.isUser && !isHeader && !isPass) {
-      const charge = clamp((p.kickPower - 0.62) / 0.38, 0, 1);
-      sweet = charge >= 0.76 && charge <= 0.88;
-    }
     // A pass is a lower, controlled kick; power kicks, shots and clearances keep
     // the original full-strength ball physics.
-    let speed = isHeader ? 8.2 + 22.5 * power : isPass ? 5.0 + 16.0 * power : 9.5 + 22.5 * power;
-    if (sweet) speed *= 1.06;
+    const speed = isHeader ? 8.2 + 22.5 * power : isPass ? 5.0 + 16.0 * power : 9.5 + 22.5 * power;
     const carry = Math.max(0, p.vel.x * dirX + p.vel.y * dirZ) * (isPass ? 0.28 : 0.42);
     const lateralV = p.vel.y * dirX - p.vel.x * dirZ; // player's sideways motion relative to aim
     const total = speed + carry;
     const vy = isHeader ? (1.7 + power * 1.8) : isPass ? (0.28 + power * 0.5) : (1.7 + power * 2.9);
-    const curlMul = p.isUser && !isPass && pro ? pro.curve : 1;
-    const spinY = clamp(lateralV * (isPass ? 0.55 : 1.35) + (p.ai.curl || 0) * 8.5 * power * curlMul, -18, 18);
-    if (p.isUser && !isHeader) p.ai.curl = 0;
+    const spinY = clamp(lateralV * (isPass ? 0.55 : 1.35) + (p.ai.curl || 0) * 8.5 * power, -18, 18);
     const topSpin = isHeader ? 2.0 + power * 6.5 : isPass ? 2.0 + power * 3.0 : 2.5 + power * 6.5;
     const newVel = new THREE.Vector3(
       dirX * total + p.vel.x * 0.16,
@@ -744,10 +697,6 @@ export class Game {
       this.particles.emitGrass(ball.pos.x, ball.pos.z, (isPass ? 7 : 14) + power * (isPass ? 9 : 20), dirX, dirZ, 0.6 + power * 0.7);
       this.particles.emitDust(cx, 0.12, cz, 4 + power * 7, dirX, dirZ, 0.5 + power * 0.5, [0.55, 0.52, 0.44]);
       if (!isPass) this.particles.emitSparks(cx, 0.22, cz, 3 + Math.round(power * 6), SPARK_WARM, 0.6 + power * 0.6);
-      if (sweet) {
-        this.particles.emitSparks(cx, 0.3, cz, 9, SPARK_WARM, 1.15);
-        this.events.onToast?.('SWEET STRIKE!');
-      }
       this.shake = Math.max(this.shake, (isPass ? 0.025 : 0.05) + power * (isPass ? 0.05 : 0.10));
       this.events.onKick?.(p, isPass ? 'pass' : 'kick', power);
     }
@@ -883,7 +832,7 @@ export class Game {
       // reversals. It stops once the stick is released, so the ball rolls on.
       // Sprinting slightly loosens the orbit and steering as a cost of extra speed.
       const sprintDribble = p.isUser && this.sprinting;
-      const orbitR = Math.max(0.78, DRIBBLE_ORBIT_RADIUS + (sprintDribble ? 0.12 : 0) - (p.isUser ? this.stats.dribble : 0));
+      const orbitR = DRIBBLE_ORBIT_RADIUS + (sprintDribble ? 0.12 : 0);
       if (dist > orbitR) {
         const nx = dx / dist, nz = dz / dist;
         const pull = Math.min(1, 18 * dt);
@@ -1001,30 +950,6 @@ export class Game {
     }
   }
 
-  // Ankle breaker: the user carries the ball past a close defender at speed.
-  // The defender stumbles and the user earns a small coin reward.
-  _checkAnkleBreaks() {
-    const p = this.user;
-    if (!p || !p.dribbleActive || p.speed < 4.0) return;
-    const b = this.ball;
-    if (Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.y) > 1.5) return;
-    for (const o of this.away) {
-      if (o.isKeeper) continue;
-      if (o.state !== 'idle' && o.state !== 'run') continue;
-      if ((o.ai.ankleCooldown || 0) > 0) continue;
-      const dx = o.pos.x - p.pos.x, dz = o.pos.y - p.pos.y;
-      const d = Math.hypot(dx, dz);
-      if (d > 1.12) continue;
-      const ahead = dx * p.moveDir.x + dz * p.moveDir.y;
-      if (ahead < 0.15) continue;
-      o.startStumble(p.moveDir.x, p.moveDir.y, 0.8);
-      o.ai.ankleCooldown = 2.4;
-      this.particles.emitSparks(o.pos.x, 0.75, o.pos.y, 8, SPARK_WARM, 0.9);
-      this.statsAnkles = (this.statsAnkles || 0) + 1;
-      this.events.onCoins?.(5, 'ANKLE BREAKER!');
-    }
-  }
-
   _checkGoal() {
     const b = this.ball;
     if (Math.abs(b.pos.z) >= FIELD.GOAL_HALF_Z - 0.05 || b.pos.y >= FIELD.GOAL_H - 0.04) return false;
@@ -1053,12 +978,6 @@ export class Game {
     this.scores[team] += 1;
     this.goalTeam = team;
     this.goalScorer = scorer;
-    if (team === 0) {
-      const userGoal = !ownGoal && scorer.isUser;
-      const reward = userGoal ? 25 : 10;
-      this.matchCoins = (this.matchCoins || 0) + reward;
-      this.events.onCoins?.(reward, userGoal ? 'GOAL' : 'FLARE GOAL');
-    }
     this.phase = 'goal';
     this.goalTime = 0;
     this.goalSlowTimer = 1.45;

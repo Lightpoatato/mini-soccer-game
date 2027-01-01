@@ -59,7 +59,6 @@ export class Player {
     this.number = opts.number;
     this.kit = opts.kit;
     this.skinCss = opts.skinCss || '#d9a37a';
-    this.celebration = opts.celebration || 'wave'; // goal celebration style
 
     // physics / state
     this.pos = new THREE.Vector2(opts.x || 0, opts.z || 0);
@@ -135,15 +134,12 @@ export class Player {
 
     const lowDetail = !!opts.lowDetail;
     const detailOK = !lowDetail || this.isUser;
-    // The user gets private material copies so the locker can recolor the kit
-    // at runtime without touching the shared team materials.
-    const uKey = this.isUser ? 'u:' : '';
-    const cloth = (name, color, extra = {}) => cm(`${uKey}cloth:${name}:${color.getHexString()}:${extra.roughness || 0.74}`, () => new THREE.MeshStandardMaterial({
+    const cloth = (name, color, extra = {}) => cm(`cloth:${name}:${color.getHexString()}:${extra.roughness || 0.74}`, () => new THREE.MeshStandardMaterial({
       color, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.48,
       normalMap: opts.fabricNormal || null, normalScale: new THREE.Vector2(0.35, 0.35), ...extra,
     }));
     this.mats = {
-      skin: cm(`${uKey}skin:${skinColor.getHexString()}`, () => {
+      skin: cm(`skin:${skinColor.getHexString()}`, () => {
         const m = new THREE.MeshPhysicalMaterial({
           color: skinColor, roughness: 0.46, metalness: 0.0, sheen: 0.55, sheenRoughness: 0.55,
           sheenColor: new THREE.Color(1.0, 0.55, 0.38), clearcoat: 0.08, clearcoatRoughness: 0.55, envMapIntensity: 0.55,
@@ -155,9 +151,9 @@ export class Player {
       shirtDark: cloth('shirtDark', shirtDark),
       shorts: cloth('shorts', shortsColor, { roughness: 0.8 }),
       socks: cloth('socks', socksColor, { roughness: 0.82 }),
-      accent: cm(`${uKey}accent:${accentColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 })),
-      boot: cm(`${uKey}boot:${bootColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: bootColor, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.8 })),
-      hair: cm(`${uKey}hair:${hairColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.35 })),
+      accent: cm(`accent:${accentColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 })),
+      boot: cm(`boot:${bootColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: bootColor, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.8 })),
+      hair: cm(`hair:${hairColor.getHexString()}`, () => new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.35 })),
       eye: cm('eye', () => new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.25 })),
     };
 
@@ -193,16 +189,10 @@ export class Player {
     if (opts.number) {
       const numTex = makeNumberTexture(opts.number, opts.numberColor || '#f4f1e6');
       const numKey = `${opts.number}-${opts.numberColor || '#f4f1e6'}`;
-      let numMat;
-      if (this.isUser) {
-        // private material so the locker can change the shirt number at runtime
+      let numMat = NUM_MAT_CACHE.get(numKey);
+      if (!numMat) {
         numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-      } else {
-        numMat = NUM_MAT_CACHE.get(numKey);
-        if (!numMat) {
-          numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-          NUM_MAT_CACHE.set(numKey, numMat);
-        }
+        NUM_MAT_CACHE.set(numKey, numMat);
       }
       const back = add(torsoPivot, cg('PlaneGeometry(0.28, 0.28)', () => new THREE.PlaneGeometry(0.28, 0.28)), numMat, -0.166, 0.345, 0, false);
       back.rotation.y = -Math.PI / 2;
@@ -470,34 +460,6 @@ export class Player {
     this.refreshMarkers();
     this.headSweepPrev.copy(this.headWorld);
     return true;
-  }
-
-  // Apply a locker striker profile to the user's rig at runtime: kit colours,
-  // skin and hair tone, boot, shirt number and celebration style.
-  applyLook(profile) {
-    if (!this.isUser || !profile) return;
-    const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear();
-    const kit = profile.kit || this.kit;
-    this.kit = kit;
-    if (this.mats) {
-      if (kit.shirt != null) this.mats.shirt.color.copy(lin(kit.shirt));
-      if (kit.shirtDark != null) this.mats.shirtDark.color.copy(lin(kit.shirtDark));
-      if (kit.shorts != null) this.mats.shorts.color.copy(lin(kit.shorts));
-      if (kit.socks != null) this.mats.socks.color.copy(lin(kit.socks));
-      if (kit.accent != null) this.mats.accent.color.copy(lin(kit.accent));
-      if (profile.skin != null) this.mats.skin.color.copy(lin(profile.skin));
-      if (profile.boot != null) this.mats.boot.color.copy(lin(profile.boot));
-      if (profile.hair != null) this.mats.hair.color.copy(lin(profile.hair));
-    }
-    if (profile.skin != null) this.skinCss = `#${profile.skin.toString(16).padStart(6, '0')}`;
-    if (profile.number != null) this.number = profile.number;
-    if (profile.number != null && this.numberMat) {
-      const oldMap = this.numberMat.map;
-      this.numberMat.map = makeNumberTexture(profile.number, profile.numberColor || '#fff6e6');
-      this.numberMat.needsUpdate = true;
-      if (oldMap && oldMap.dispose) oldMap.dispose();
-    }
-    if (profile.celebration) this.celebration = profile.celebration;
   }
 
   startStumble(dirX, dirZ, power = 1) {
@@ -849,64 +811,20 @@ export class Player {
       shZ[0] = 0.2 * Math.sin(t * 21) * e; shZ[1] = 0.2 * Math.cos(t * 19) * e;
       elZ[0] = 0.45; elZ[1] = 0.45; headZ = 0.1; flatten = 0.82;
     } else if (st === 'celebrate') {
-      const style = this.celebration || 'wave';
+      // running/stomping legs with raised, waving arms
+      for (let i = 0; i < 2; i++) {
+        const ph = phase + (i === 0 ? 0 : Math.PI);
+        hip[i] = 0.5 * Math.sin(ph) + 0.05;
+        knee[i] = 0.22 + 0.85 * Math.pow(Math.max(0, Math.cos(ph)), 1.1);
+      }
       const wave = Math.sin(clock * 9.0);
       const hop = Math.abs(Math.sin(clock * 9.0));
-      if (style === 'cross') {
-        // crossed-arm power pose: wide stance and arms folded over the chest
-        hip[0] = 0.08 + 0.04 * Math.sin(clock * 3.2); hip[1] = -0.06 - 0.04 * Math.sin(clock * 3.2);
-        knee[0] = 0.28 + 0.1 * hop; knee[1] = 0.22 + 0.1 * hop;
-        shX[0] = -0.32; shX[1] = 0.32;
-        shZ[0] = 0.92; shZ[1] = 0.92;
-        elZ[0] = 1.95; elZ[1] = 1.95;
-        leanZ = 0.04 * Math.sin(clock * 1.8); rollX = 0; twistY = 0.16 * Math.sin(clock * 1.8);
-        headZ = -0.05 * hop; flatten = 0.7;
-      } else if (style === 'siu') {
-        // leaping jump with arms driven down and back, then a little spin
-        hip[0] = 0.34 * hop + 0.05; hip[1] = -0.28 * hop - 0.02;
-        knee[0] = 0.35 + 0.55 * hop; knee[1] = 0.3 + 0.45 * hop;
-        shX[0] = -(0.55 + 0.25 * hop); shX[1] = 0.55 + 0.25 * hop;
-        shZ[0] = -0.55 - 0.35 * hop; shZ[1] = 0.55 + 0.35 * hop;
-        elZ[0] = 0.18; elZ[1] = 0.18;
-        leanZ = -0.12 * hop; rollX = 0.05 * Math.sin(clock * 4.5); twistY = 0.3 * Math.sin(clock * 3.1);
-        headZ = 0.08 * hop; flatten = 0.5;
-      } else if (style === 'point') {
-        // one arm points to the sky, the other hand rests on the hip
-        hip[0] = 0.06 + 0.18 * wave; hip[1] = 0.04 - 0.18 * wave;
-        knee[0] = 0.2 + 0.3 * Math.max(0, wave); knee[1] = 0.2 + 0.3 * Math.max(0, -wave);
-        shX[0] = -2.62 + 0.08 * wave; shX[1] = 0.42;
-        shZ[0] = 0.1; shZ[1] = 0.36; elZ[0] = 0.04 + 0.05 * hop; elZ[1] = 1.25;
-        leanZ = -0.05; rollX = 0.05 * Math.sin(phase); twistY = 0.18 * Math.sin(clock * 2.2);
-        headZ = -0.12; flatten = 0.62;
-      } else if (style === 'samba') {
-        // samba hop: hips sway, knees bounce and arms swing low and wide
-        hip[0] = 0.24 * Math.sin(clock * 8.2) + 0.08; hip[1] = 0.24 * Math.sin(clock * 8.2 + 1.6) + 0.04;
-        knee[0] = 0.34 + 0.4 * Math.max(0, Math.cos(clock * 8.2)); knee[1] = 0.34 + 0.4 * Math.max(0, -Math.cos(clock * 8.2));
-        shX[0] = -(1.15 + 0.45 * wave); shX[1] = 1.15 - 0.45 * wave;
-        shZ[0] = 0.35 + 0.25 * wave; shZ[1] = -0.35 + 0.25 * wave;
-        elZ[0] = 0.75 + 0.4 * wave; elZ[1] = 0.75 - 0.4 * wave;
-        leanZ = 0.05 * hop; rollX = 0.12 * Math.sin(clock * 4.1); twistY = 0.35 * Math.sin(clock * 8.2);
-        headZ = 0.06 * Math.sin(clock * 8.2); flatten = 0.62;
-      } else if (style === 'zen') {
-        // hovering meditation: tucked legs, arms resting out on the knees
-        hip[0] = 1.15; hip[1] = 1.15; knee[0] = 1.55; knee[1] = 1.55;
-        shX[0] = -0.72; shX[1] = 0.72; shZ[0] = 0.16; shZ[1] = 0.16;
-        elZ[0] = 0.62 + 0.15 * Math.sin(clock * 2.6); elZ[1] = 0.62 - 0.15 * Math.sin(clock * 2.6);
-        leanZ = 0.02; rollX = 0.04 * Math.sin(clock * 1.4); twistY = 0; headZ = 0.06; flatten = 0.9;
-      } else {
-        // running/stomping legs with raised, waving arms
-        for (let i = 0; i < 2; i++) {
-          const ph = phase + (i === 0 ? 0 : Math.PI);
-          hip[i] = 0.5 * Math.sin(ph) + 0.05;
-          knee[i] = 0.22 + 0.85 * Math.pow(Math.max(0, Math.cos(ph)), 1.1);
-        }
-        shX[0] = -(2.35 + 0.2 * wave + 0.15 * hop);
-        shX[1] = 2.35 - 0.2 * wave + 0.15 * hop;
-        shZ[0] = 0.25 + 0.18 * wave; shZ[1] = -0.15 + 0.18 * wave;
-        elZ[0] = 0.2 + 0.2 * (0.5 + 0.5 * wave); elZ[1] = 0.2 + 0.2 * (0.5 - 0.5 * wave);
-        leanZ = 0.05 * hop; rollX = 0.06 * Math.sin(phase); twistY = 0.12 * Math.sin(phase);
-        headZ = -0.06 + 0.05 * hop; flatten = 0.55;
-      }
+      shX[0] = -(2.35 + 0.2 * wave + 0.15 * hop);
+      shX[1] = 2.35 - 0.2 * wave + 0.15 * hop;
+      shZ[0] = 0.25 + 0.18 * wave; shZ[1] = -0.15 + 0.18 * wave;
+      elZ[0] = 0.2 + 0.2 * (0.5 + 0.5 * wave); elZ[1] = 0.2 + 0.2 * (0.5 - 0.5 * wave);
+      leanZ = 0.05 * hop; rollX = 0.06 * Math.sin(phase); twistY = 0.12 * Math.sin(phase);
+      headZ = -0.06 + 0.05 * hop; flatten = 0.55;
     }
 
     // apply joints
@@ -928,13 +846,10 @@ export class Player {
     let minSole = Infinity;
     for (let i = 0; i < 2; i++) minSole = Math.min(minSole, this._soleY(hip[i], knee[i], flatten));
     let ground = Math.max(0, -minSole) + 0.004;
-    // celebration bounce adds an extra hop on top of grounding; some styles
-    // jump higher or hover above the turf
+    // celebration bounce adds an extra hop on top of grounding
     if (st === 'celebrate') {
       const hop = Math.max(0, Math.sin(this.animClock * 9.0));
-      if (this.celebration === 'siu') ground += hop * 0.26;
-      else if (this.celebration === 'zen') ground += 0.2 + 0.06 * Math.sin(this.animClock * 2.6);
-      else ground += hop * 0.085;
+      ground += hop * 0.085;
     }
     this._groundOffset = ground;
 

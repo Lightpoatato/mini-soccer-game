@@ -17,6 +17,7 @@ import './gameplay-plus.js';
 import './season.js';
 import './stats.js';
 import './market.js';
+import './striker-plus.js';
 
 function gkKit(teamKit, numberColor) {
   return {
